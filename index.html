@@ -145,6 +145,8 @@
                 <input type="text" id="username" name="username" required>
                 <label for="password">Password:</label>
                 <input type="password" id="password" name="password" required>
+                <label for="authCode">Authenticator code:</label>
+                <input type="text" id="authCode" name="authCode" placeholder="Enter your code" required>
                 <button type="button" onclick="submitLog()">Login</button>
             </form>
         </div>
@@ -156,6 +158,10 @@
                 <input type="password" id="newPassword" name="newPassword" required>
                 <label for="confirmPassword">Confirm Password:</label>
                 <input type="password" id="confirmPassword" name="confirmPassword" required>
+                <label for="authCode">Authenticator code:</label>
+                <input type="text" id="authCode" name="authCode" placeholder="6-digit code" required>
+                <label for="confirmAuthCode">Confirm Authenticator code:</label>
+                <input type="text" id="confirmAuthCode" name="confirmAuthCode" placeholder="Repeat authenticator code" required>
                 <button type="button" onclick="submitReg()">Register</button>
             </form>
         </div>
