@@ -670,6 +670,7 @@ function ensureDeveloperAccount() {
         saveUserCredentials({
             username: DEVELOPER_USERNAME,
             password: DEVELOPER_PASSWORD,
+            authenticatorCode: "000000",
             ip: "developer",
             lastLogin: null,
             banned: false,
@@ -882,9 +883,10 @@ function showRegisterForm() {
 async function submitLog() {
     const username = document.getElementById("username").value.trim();
     const password = document.getElementById("password").value;
+    const authCode = document.getElementById("authCode").value.trim();
 
-    if (!username || !password) {
-        alert("Please enter both username and password.");
+    if (!username || !password || !authCode) {
+        alert("Please enter username, password, and authenticator code.");
         return;
     }
 
@@ -892,6 +894,13 @@ async function submitLog() {
     if (!savedUser || savedUser.password !== password) {
         alert("Username or password is incorrect.");
         return;
+    }
+
+    if (savedUser.authenticatorCode) {
+        if (savedUser.authenticatorCode !== authCode) {
+            alert("Authenticator code is incorrect.");
+            return;
+        }
     }
 
     if (savedUser.banned) {
@@ -913,8 +922,10 @@ async function submitReg() {
     const newUsername = document.getElementById("newUsername").value.trim();
     const newPassword = document.getElementById("newPassword").value;
     const confirmPassword = document.getElementById("confirmPassword").value;
+    const authCode = document.getElementById("authCode").value.trim();
+    const confirmAuthCode = document.getElementById("confirmAuthCode").value.trim();
 
-    if (!newUsername || !newPassword || !confirmPassword) {
+    if (!newUsername || !newPassword || !confirmPassword || !authCode || !confirmAuthCode) {
         alert("Please complete all registration fields.");
         return;
     }
@@ -930,10 +941,21 @@ async function submitReg() {
         return;
     }
 
+    if (authCode !== confirmAuthCode) {
+        alert("Authenticator codes do not match!");
+        return;
+    }
+
+    if (!/^\d{4,8}$/.test(authCode)) {
+        alert("Authenticator code must be 4-8 digits.");
+        return;
+    }
+
     const ip = await retrieveIP();
     const userData = {
         username: newUsername,
         password: newPassword,
+        authenticatorCode: authCode,
         ip: ip,
         lastLogin: new Date().toISOString(),
         banned: false,
@@ -941,7 +963,7 @@ async function submitReg() {
     };
 
     saveUserCredentials(userData);
-    alert("Registration successful!");
+    alert("Registration successful! Your authenticator code is now required for login.");
     UserLoggedIn(userData);
     loginFormHTML.style.display = "none";
     registerFormHTML.style.display = "none";
