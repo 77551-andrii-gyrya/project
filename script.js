@@ -1,0 +1,964 @@
+var isHomeShown = true;
+var isCatalogShown = false;
+var isAboutUSShown = false;
+var isContactShown = false;
+var isLoginShown = false;
+
+var isUserLoggedIn = false; // New variable to track login status
+var currentUserData = null;
+var isDeveloper = false;
+var currentSheetMusicId = null;
+const DEVELOPER_USERNAME = "Andrii_Gyrya";
+const DEVELOPER_PASSWORD = "devpass";
+
+function Home() {
+    if (!isHomeShown) {
+        document.getElementById("HomeContent").style.display = "block";
+        document.getElementById("CatalogContent").style.display = "none";
+        document.getElementById("SheetMusicViewer").style.display = "none";
+        document.getElementById("AboutUSContent").style.display = "none";
+        document.getElementById("ContactContent").style.display = "none";
+        document.getElementById("NotificationsContent").style.display = "none";
+        document.getElementById("LoginRegContent").style.display = "none";
+        document.getElementById("DeveloperContent").style.display = "none";
+        document.getElementById("HomeMessage").innerText = isUserLoggedIn ? `Welcome back, ${currentUserData.username}! Browse the catalog or upload new sheet music.` : "Browse the catalog, upload sheet music, and enjoy the score library.";
+        isHomeShown = true;
+        isCatalogShown = false;
+        isAboutUSShown = false;
+        isContactShown = false;
+        isLoginShown = false;
+    }
+}
+
+function Catalog() {
+    document.getElementById("HomeContent").style.display = "none";
+    document.getElementById("CatalogContent").style.display = "block";
+    document.getElementById("CatalogList").style.display = "block";
+    document.getElementById("SheetMusicViewer").style.display = "none";
+    document.getElementById("AboutUSContent").style.display = "none";
+    document.getElementById("ContactContent").style.display = "none";
+    document.getElementById("NotificationsContent").style.display = "none";
+    document.getElementById("LoginRegContent").style.display = "none";
+    document.getElementById("DeveloperContent").style.display = "none";
+    isHomeShown = false;
+    isCatalogShown = true;
+    isAboutUSShown = false;
+    isContactShown = false;
+    isLoginShown = false;
+    renderCatalog();
+}
+
+function AboutUS() {
+    if (!isAboutUSShown) {
+        document.getElementById("HomeContent").style.display = "none";
+        document.getElementById("CatalogContent").style.display = "none";
+        document.getElementById("AboutUSContent").style.display = "block";
+        document.getElementById("ContactContent").style.display = "none";
+        document.getElementById("LoginRegContent").style.display = "none";
+        document.getElementById("DeveloperContent").style.display = "none";
+        isHomeShown = false;
+        isCatalogShown = false;
+        isAboutUSShown = true;
+        isContactShown = false;
+        isLoginShown = false;
+    }
+}
+
+function Contact() {
+    if (!isContactShown) {
+        document.getElementById("HomeContent").style.display = "none";
+        document.getElementById("CatalogContent").style.display = "none";
+        document.getElementById("SheetMusicViewer").style.display = "none";
+        document.getElementById("AboutUSContent").style.display = "none";
+        document.getElementById("ContactContent").style.display = "block";
+        document.getElementById("NotificationsContent").style.display = "none";
+        document.getElementById("LoginRegContent").style.display = "none";
+        document.getElementById("DeveloperContent").style.display = "none";
+        isHomeShown = false;
+        isCatalogShown = false;
+        isAboutUSShown = false;
+        isContactShown = true;
+        isLoginShown = false;
+    }
+}
+
+function Login() {
+    if (!isLoginShown) {
+        document.getElementById("HomeContent").style.display = "none";
+        document.getElementById("CatalogContent").style.display = "none";
+        document.getElementById("SheetMusicViewer").style.display = "none";
+        document.getElementById("AboutUSContent").style.display = "none";
+        document.getElementById("ContactContent").style.display = "none";
+        document.getElementById("NotificationsContent").style.display = "none";
+        document.getElementById("DeveloperContent").style.display = "none";
+        document.getElementById("LoginRegContent").style.display = "block";
+        loginFormHTML.style.display = "none";
+        registerFormHTML.style.display = "none";
+        isHomeShown = false;
+        isCatalogShown = false;
+        isAboutUSShown = false;
+        isContactShown = false;
+        isLoginShown = true;
+    }
+}
+
+function Profile() {
+    if (isUserLoggedIn) {
+        const username = currentUserData?.username || "User";
+        const ip = currentUserData?.ip || "unknown";
+        alert("Profile button clicked!\nLogged in as: " + username + "\nIP: " + ip);
+    } else {
+        alert("Please log in to view your profile.");
+    }
+}
+
+async function SiteLoaded() {
+    ensureDeveloperAccount();
+    loadUserSession();
+    document.getElementById("LoginForm").style.display = "none";
+    document.getElementById("RegisterForm").style.display = "none";
+    document.getElementById("HomeContent").style.display = "block";
+    document.getElementById("CatalogContent").style.display = "none";
+    document.getElementById("AboutUSContent").style.display = "none";
+    document.getElementById("ContactContent").style.display = "none";
+    document.getElementById("DeveloperContent").style.display = "none";
+    document.getElementById("LoginRegContent").style.display = "none";
+    updateAuthNav();
+    updateDevNav();
+}
+
+function loadUserSession() {
+    const savedSession = localStorage.getItem("sessionData");
+    if (!savedSession) {
+        isUserLoggedIn = false;
+        currentUserData = null;
+        setProfileVisibility(false);
+        isDeveloper = false;
+        return;
+    }
+
+    try {
+        const sessionData = JSON.parse(savedSession);
+        if (sessionData?.isUserLoggedIn) {
+            isUserLoggedIn = true;
+            currentUserData = sessionData?.userData || null;
+            setProfileVisibility(true);
+            isDeveloper = currentUserData?.username === DEVELOPER_USERNAME;
+        } else {
+            isUserLoggedIn = false;
+            currentUserData = null;
+            setProfileVisibility(false);
+            isDeveloper = false;
+        }
+    } catch (error) {
+        console.warn("Failed to load user session:", error);
+        isUserLoggedIn = false;
+        currentUserData = null;
+        setProfileVisibility(false);
+        isDeveloper = false;
+    }
+}
+
+function setProfileVisibility(visible) {
+    const profileElement = document.getElementById("Profile");
+    if (visible) {
+        profileElement.style.display = "table-cell";
+    } else {
+        profileElement.style.display = "none";
+    }
+}
+
+function updateAuthNav() {
+    const loginNav = document.getElementById("LoginReg");
+    const logoutNav = document.getElementById("Logout");
+    if (isUserLoggedIn) {
+        loginNav.style.display = "none";
+        logoutNav.style.display = "table-cell";
+    } else {
+        loginNav.style.display = "table-cell";
+        logoutNav.style.display = "none";
+    }
+}
+
+function updateDevNav() {
+    const devNav = document.getElementById("DevPanel");
+    if (!devNav) return;
+    devNav.style.display = isDeveloper ? "table-cell" : "none";
+}
+
+function showDeveloperPanel() {
+    if (!isDeveloper) {
+        alert("Developer access required.");
+        return;
+    }
+
+    document.getElementById("HomeContent").style.display = "none";
+    document.getElementById("CatalogContent").style.display = "none";
+    document.getElementById("SheetMusicViewer").style.display = "none";
+    document.getElementById("AboutUSContent").style.display = "none";
+    document.getElementById("ContactContent").style.display = "none";
+    document.getElementById("NotificationsContent").style.display = "none";
+    document.getElementById("LoginRegContent").style.display = "none";
+    document.getElementById("DeveloperContent").style.display = "block";
+    isHomeShown = false;
+    isCatalogShown = false;
+    isAboutUSShown = false;
+    isContactShown = false;
+    isLoginShown = false;
+    document.getElementById("DevOutput").innerText = "Developer mode active. Use the buttons to inspect users.";
+}
+
+function ShowNotifications() {
+    if (!isUserLoggedIn) {
+        alert("Please log in to see notifications.");
+        return;
+    }
+
+    document.getElementById("HomeContent").style.display = "none";
+    document.getElementById("CatalogContent").style.display = "none";
+    document.getElementById("SheetMusicViewer").style.display = "none";
+    document.getElementById("AboutUSContent").style.display = "none";
+    document.getElementById("ContactContent").style.display = "none";
+    document.getElementById("DeveloperContent").style.display = "none";
+    document.getElementById("LoginRegContent").style.display = "none";
+    document.getElementById("NotificationsContent").style.display = "block";
+    renderNotifications();
+}
+
+function renderNotifications() {
+    const notificationList = document.getElementById("NotificationList");
+    const savedCurrentUser = findUser(currentUserData?.username);
+    const notifications = savedCurrentUser?.notifications || [];
+
+    if (!notificationList) {
+        return;
+    }
+
+    if (notifications.length === 0) {
+        notificationList.innerText = "No new notifications.";
+        return;
+    }
+
+    notificationList.innerHTML = "";
+    const ul = document.createElement("ul");
+    notifications.slice().reverse().forEach(notification => {
+        const li = document.createElement("li");
+        li.innerText = `${notification.date}: ${notification.text}`;
+        ul.appendChild(li);
+    });
+    notificationList.appendChild(ul);
+}
+
+function getCatalogFilters() {
+    return {
+        title: document.getElementById("filterTitle").value.trim().toLowerCase(),
+        composer: document.getElementById("filterComposer").value.trim().toLowerCase(),
+        genre: document.getElementById("filterGenre").value.trim().toLowerCase(),
+    };
+}
+
+function clearCatalogFilters() {
+    document.getElementById("filterTitle").value = "";
+    document.getElementById("filterComposer").value = "";
+    document.getElementById("filterGenre").value = "";
+    renderCatalog();
+}
+
+function isItemOwner(item) {
+    return isUserLoggedIn && currentUserData?.username && item.uploadedBy === currentUserData.username;
+}
+
+function getSheetMusicLibrary() {
+    const saved = localStorage.getItem("sheetMusicLibrary");
+    if (!saved) {
+        return [];
+    }
+
+    try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+            return parsed;
+        }
+    } catch (error) {
+        console.warn("Failed to parse sheet music library:", error);
+    }
+    return [];
+}
+
+function saveSheetMusicLibrary(items) {
+    localStorage.setItem("sheetMusicLibrary", JSON.stringify(items));
+}
+
+function renderCatalog() {
+    const catalogList = document.getElementById("CatalogList");
+    const status = document.getElementById("UploadStatus");
+    catalogList.style.display = "block";
+    document.getElementById("SheetMusicViewer").style.display = "none";
+    catalogList.innerHTML = "";
+    status.innerText = "";
+
+    let items = getSheetMusicLibrary();
+    if (items.length === 0) {
+        catalogList.innerHTML = "<p>No sheet music uploaded yet. Add the first PDF above.</p>";
+        return;
+    }
+
+    const filters = getCatalogFilters();
+    if (filters.title || filters.composer || filters.genre) {
+        items = items.filter(item => {
+            const matchesTitle = filters.title ? item.title.toLowerCase().includes(filters.title) : true;
+            const matchesComposer = filters.composer ? item.composer.toLowerCase().includes(filters.composer) : true;
+            const matchesGenre = filters.genre ? (item.genre || "").toLowerCase().includes(filters.genre) : true;
+            return matchesTitle && matchesComposer && matchesGenre;
+        });
+    }
+
+    if (items.length === 0) {
+        catalogList.innerHTML = "<p>No sheet music matches the selected filters.</p>";
+        return;
+    }
+
+    const table = document.createElement("table");
+    table.style.width = "100%";
+    table.style.borderCollapse = "collapse";
+    const header = document.createElement("tr");
+    ["Title", "Composer", "Genre", "Uploaded by", "Rating", "Actions"].forEach(text => {
+        const th = document.createElement("th");
+        th.innerText = text;
+        th.style.border = "1px solid #ddd";
+        th.style.padding = "8px";
+        header.appendChild(th);
+    });
+    table.appendChild(header);
+
+    items.forEach(item => {
+        const row = document.createElement("tr");
+        row.style.border = "1px solid #ddd";
+        row.style.padding = "8px";
+        const rating = item.ratings?.length > 0 ? (item.ratings.reduce((sum, r) => sum + r.value, 0) / item.ratings.length).toFixed(1) : "--";
+        [[item.title, item.composer, item.genre || "Unknown", item.uploadedBy, rating]].flat().forEach(value => {
+            const td = document.createElement("td");
+            td.innerText = value;
+            td.style.border = "1px solid #ddd";
+            td.style.padding = "8px";
+            row.appendChild(td);
+        });
+        const actionsTd = document.createElement("td");
+        actionsTd.style.border = "1px solid #ddd";
+        actionsTd.style.padding = "8px";
+        const viewButton = document.createElement("button");
+        viewButton.type = "button";
+        viewButton.innerText = "Open";
+        viewButton.onclick = () => showSheetMusicViewer(item.id);
+        actionsTd.appendChild(viewButton);
+
+        if (isItemOwner(item)) {
+            const editButton = document.createElement("button");
+            editButton.type = "button";
+            editButton.style.marginLeft = "8px";
+            editButton.innerText = "Edit";
+            editButton.onclick = () => showSheetMusicViewer(item.id);
+            actionsTd.appendChild(editButton);
+        }
+
+        row.appendChild(actionsTd);
+        table.appendChild(row);
+    });
+
+    catalogList.appendChild(table);
+}
+
+function addSheetMusic() {
+    if (!isUserLoggedIn) {
+        alert("Please log in to upload sheet music.");
+        return;
+    }
+
+    const title = document.getElementById("sheetTitle").value.trim();
+    const composer = document.getElementById("sheetComposer").value.trim();
+    const fileInput = document.getElementById("sheetFile");
+    const status = document.getElementById("UploadStatus");
+
+    if (!title || !composer) {
+        status.innerText = "Enter title and composer.";
+        return;
+    }
+    if (!fileInput.files || fileInput.files.length === 0) {
+        status.innerText = "Please select a PDF file.";
+        return;
+    }
+
+    const genre = document.getElementById("sheetGenre").value.trim();
+    if (!genre) {
+        status.innerText = "Please add a genre.";
+        return;
+    }
+    const file = fileInput.files[0];
+    if (file.type !== "application/pdf") {
+        status.innerText = "Only PDF files are supported.";
+        return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+        status.innerText = "PDF too large; max 5 MB.";
+        return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = function () {
+        const dataURL = reader.result;
+        const items = getSheetMusicLibrary();
+        const newItem = {
+            id: Date.now().toString(),
+            title: title,
+            composer: composer,
+            genre: genre,
+            uploadedBy: currentUserData?.username || "Guest",
+            uploadDate: new Date().toISOString(),
+            pdfData: dataURL,
+            comments: [],
+            ratings: [],
+            banned: false,
+        };
+        items.push(newItem);
+        saveSheetMusicLibrary(items);
+        status.innerText = "Sheet music uploaded successfully.";
+        fileInput.value = "";
+        document.getElementById("sheetTitle").value = "";
+        document.getElementById("sheetComposer").value = "";
+        renderCatalog();
+    };
+    reader.readAsDataURL(file);
+}
+
+function showSheetMusicViewer(id) {
+    const item = getSheetMusicLibrary().find(entry => entry.id === id);
+    if (!item) {
+        alert("Sheet music not found.");
+        return;
+    }
+    currentSheetMusicId = id;
+    document.getElementById("HomeContent").style.display = "none";
+    document.getElementById("CatalogContent").style.display = "block";
+    document.getElementById("CatalogList").style.display = "none";
+    document.getElementById("SheetMusicViewer").style.display = "block";
+    document.getElementById("AboutUSContent").style.display = "none";
+    document.getElementById("ContactContent").style.display = "none";
+    document.getElementById("NotificationsContent").style.display = "none";
+    document.getElementById("DeveloperContent").style.display = "none";
+    document.getElementById("LoginRegContent").style.display = "none";
+    renderSheetMusicViewer(item);
+}
+
+function closeSheetMusicViewer() {
+    currentSheetMusicId = null;
+    document.getElementById("SheetMusicViewer").style.display = "none";
+    document.getElementById("CatalogList").style.display = "block";
+    renderCatalog();
+}
+
+function renderSheetMusicViewer(item) {
+    document.getElementById("ViewerTitle").innerText = item.title;
+    document.getElementById("ViewerMeta").innerText = `Composer: ${item.composer} | Genre: ${item.genre || "Unknown"} | Uploaded by: ${item.uploadedBy} | Uploaded: ${new Date(item.uploadDate).toLocaleString()}`;
+    document.getElementById("ViewerPdf").src = item.pdfData;
+
+    const commentsSection = document.getElementById("ViewerComments");
+    const user = currentUserData?.username || "Guest";
+    const commentsHtml = document.createElement("div");
+    commentsHtml.innerHTML = `<h3>Comments</h3>`;
+    const commentsList = document.createElement("div");
+    if (item.comments.length === 0) {
+        commentsList.innerText = "No comments yet.";
+    } else {
+        item.comments.slice().reverse().forEach(comment => {
+            const div = document.createElement("div");
+            div.style.borderBottom = "1px solid #ccc";
+            div.style.padding = "6px 0";
+            div.innerText = `${comment.user} (${new Date(comment.date).toLocaleString()}): ${comment.text}`;
+            commentsList.appendChild(div);
+        });
+    }
+    commentsHtml.appendChild(commentsList);
+    if (isUserLoggedIn) {
+        const commentBox = document.createElement("div");
+        commentBox.innerHTML = `<textarea id="CommentText" rows="3" placeholder="Write your comment..."></textarea><br><button type=\"button\" onclick=\"submitComment()\">Add Comment</button>`;
+        commentsHtml.appendChild(commentBox);
+    }
+    commentsSection.innerHTML = "";
+    commentsSection.appendChild(commentsHtml);
+
+    const ratingSection = document.getElementById("ViewerRating");
+    const averageRating = item.ratings.length > 0 ? (item.ratings.reduce((sum, r) => sum + r.value, 0) / item.ratings.length).toFixed(1) : "Not rated yet";
+    let ratingHtml = `<h3>Rating</h3><p>Average: ${averageRating}</p>`;
+    if (isUserLoggedIn) {
+        ratingHtml += `<label for=\"RatingValue\">Your rating:</label> <select id=\"RatingValue\"><option value=\"1\">1</option><option value=\"2\">2</option><option value=\"3\">3</option><option value=\"4\">4</option><option value=\"5\">5</option></select> <button type=\"button\" onclick=\"submitRating()\">Rate</button>`;
+    }
+    ratingSection.innerHTML = ratingHtml;
+
+    const editSection = document.getElementById("ViewerEdit");
+    if (isItemOwner(item)) {
+        editSection.innerHTML = `
+            <h3>Edit your upload</h3>
+            <div>
+                <label for="EditTitle">Title:</label>
+                <input type="text" id="EditTitle" value="${escapeHtml(item.title)}">
+            </div>
+            <div>
+                <label for="EditComposer">Composer:</label>
+                <input type="text" id="EditComposer" value="${escapeHtml(item.composer)}">
+            </div>
+            <div>
+                <label for="EditGenre">Genre:</label>
+                <input type="text" id="EditGenre" value="${escapeHtml(item.genre || "")}">
+            </div>
+            <button type="button" onclick="saveSheetMusicChanges()">Save Changes</button>
+        `;
+    } else {
+        editSection.innerHTML = "";
+    }
+}
+
+function escapeHtml(value) {
+    return String(value || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+function saveSheetMusicChanges() {
+    if (!isUserLoggedIn || !currentSheetMusicId) {
+        alert("Please log in and select your sheet music to edit.");
+        return;
+    }
+
+    const title = document.getElementById("EditTitle").value.trim();
+    const composer = document.getElementById("EditComposer").value.trim();
+    const genre = document.getElementById("EditGenre").value.trim();
+
+    if (!title || !composer || !genre) {
+        alert("Title, composer, and genre are required.");
+        return;
+    }
+
+    const items = getSheetMusicLibrary();
+    const item = items.find(entry => entry.id === currentSheetMusicId);
+    if (!item) {
+        alert("Sheet music not found.");
+        return;
+    }
+    if (!isItemOwner(item)) {
+        alert("Only the owner can edit this upload.");
+        return;
+    }
+
+    item.title = title;
+    item.composer = composer;
+    item.genre = genre;
+    saveSheetMusicLibrary(items);
+    renderSheetMusicViewer(item);
+    renderCatalog();
+    alert("Your upload details have been updated.");
+}
+
+function submitComment() {
+    if (!isUserLoggedIn) {
+        alert("Log in to comment.");
+        return;
+    }
+    const commentText = document.getElementById("CommentText").value.trim();
+    if (!commentText) {
+        alert("Enter a comment.");
+        return;
+    }
+    const items = getSheetMusicLibrary();
+    const item = items.find(entry => entry.id === currentSheetMusicId);
+    if (!item) {
+        alert("Sheet music not found.");
+        return;
+    }
+    item.comments = item.comments || [];
+    item.comments.push({
+        user: currentUserData.username,
+        text: commentText,
+        date: new Date().toISOString(),
+    });
+    saveSheetMusicLibrary(items);
+    renderSheetMusicViewer(item);
+}
+
+function submitRating() {
+    if (!isUserLoggedIn) {
+        alert("Log in to rate.");
+        return;
+    }
+    const ratingValue = parseInt(document.getElementById("RatingValue").value, 10);
+    if (!ratingValue || ratingValue < 1 || ratingValue > 5) {
+        alert("Select a valid rating.");
+        return;
+    }
+    const items = getSheetMusicLibrary();
+    const item = items.find(entry => entry.id === currentSheetMusicId);
+    if (!item) {
+        alert("Sheet music not found.");
+        return;
+    }
+    item.ratings = item.ratings || [];
+    const existing = item.ratings.find(r => r.user === currentUserData.username);
+    if (existing) {
+        existing.value = ratingValue;
+        existing.date = new Date().toISOString();
+    } else {
+        item.ratings.push({
+            user: currentUserData.username,
+            value: ratingValue,
+            date: new Date().toISOString(),
+        });
+    }
+    saveSheetMusicLibrary(items);
+    renderSheetMusicViewer(item);
+}
+
+function submitContact() {
+    const name = document.getElementById("contactName").value.trim();
+    const email = document.getElementById("contactEmail").value.trim();
+    const message = document.getElementById("contactMessage").value.trim();
+    const status = document.getElementById("ContactStatus");
+    if (!name || !email || !message) {
+        status.innerText = "Please fill in all contact fields.";
+        return;
+    }
+    status.innerText = `Thank you, ${name}. Your message has been received.`;
+    document.getElementById("contactName").value = "";
+    document.getElementById("contactEmail").value = "";
+    document.getElementById("contactMessage").value = "";
+}
+
+function refreshCurrentUserData() {
+    if (!currentUserData?.username) {
+        return;
+    }
+    const latest = findUser(currentUserData.username);
+    if (latest) {
+        currentUserData = latest;
+        saveSession();
+    }
+}
+
+function getSavedUsers() {
+    const saved = localStorage.getItem("savedUsers");
+    if (!saved) {
+        return [];
+    }
+
+    try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+            return parsed;
+        }
+        if (parsed && parsed.username) {
+            return [parsed];
+        }
+    } catch (error) {
+        console.warn("Failed to parse saved user data:", error);
+    }
+    return [];
+}
+
+function setSavedUsers(users) {
+    localStorage.setItem("savedUsers", JSON.stringify(users));
+}
+
+function ensureDeveloperAccount() {
+    const developer = findUser(DEVELOPER_USERNAME);
+    if (!developer) {
+        saveUserCredentials({
+            username: DEVELOPER_USERNAME,
+            password: DEVELOPER_PASSWORD,
+            ip: "developer",
+            lastLogin: null,
+            banned: false,
+            notifications: [],
+        });
+    }
+}
+
+function findUser(username) {
+    return getSavedUsers().find(user => user.username === username) || null;
+}
+
+function getSavedUser() {
+    const users = getSavedUsers();
+    return users.length > 0 ? users[0] : null;
+}
+
+function saveUserCredentials(userData) {
+    const users = getSavedUsers();
+    const existingIndex = users.findIndex(user => user.username === userData.username);
+    if (existingIndex >= 0) {
+        users[existingIndex] = userData;
+    } else {
+        users.push(userData);
+    }
+    setSavedUsers(users);
+}
+
+function clearAllUsers() {
+    if (!isDeveloper) {
+        alert("Developer access required.");
+        return;
+    }
+    localStorage.removeItem("savedUsers");
+    document.getElementById("DevOutput").innerText = "All registered users have been cleared.";
+    alert("All user registrations removed.");
+}
+
+function showDevUserStats() {
+    if (!isDeveloper) {
+        alert("Developer access required.");
+        return;
+    }
+    const users = getSavedUsers();
+    let output = `Total registered users: ${users.length}`;
+    if (users.length > 0) {
+        output += "\n\nUsers:\n" + users.map(u => `${u.username} (last login: ${u.lastLogin}, ip: ${u.ip}, banned: ${u.banned ? "yes" : "no"}, notifications: ${u.notifications?.length || 0})`).join("\n");
+    }
+    document.getElementById("DevOutput").innerText = output;
+}
+
+function banUser() {
+    if (!isDeveloper) {
+        alert("Developer access required.");
+        return;
+    }
+    const username = document.getElementById("DevUsername").value.trim();
+    if (!username) {
+        alert("Enter a username to ban.");
+        return;
+    }
+    const user = findUser(username);
+    if (!user) {
+        alert("User not found.");
+        return;
+    }
+    if (user.banned) {
+        alert("User is already banned.");
+        return;
+    }
+    user.banned = true;
+    saveUserCredentials(user);
+    document.getElementById("DevOutput").innerText = `User ${username} has been banned.`;
+}
+
+function unbanUser() {
+    if (!isDeveloper) {
+        alert("Developer access required.");
+        return;
+    }
+    const username = document.getElementById("DevUsername").value.trim();
+    if (!username) {
+        alert("Enter a username to unban.");
+        return;
+    }
+    const user = findUser(username);
+    if (!user) {
+        alert("User not found.");
+        return;
+    }
+    if (!user.banned) {
+        alert("User is not banned.");
+        return;
+    }
+    user.banned = false;
+    saveUserCredentials(user);
+    document.getElementById("DevOutput").innerText = `User ${username} has been unbanned.`;
+}
+
+function showBannedUsers() {
+    if (!isDeveloper) {
+        alert("Developer access required.");
+        return;
+    }
+    const users = getSavedUsers().filter(user => user.banned);
+    if (users.length === 0) {
+        document.getElementById("DevOutput").innerText = "No banned users.";
+        return;
+    }
+    document.getElementById("DevOutput").innerText = `Banned users:\n${users.map(user => user.username).join("\n")}`;
+}
+
+function notifyUsers() {
+    if (!isDeveloper) {
+        alert("Developer access required.");
+        return;
+    }
+    const message = document.getElementById("DevMessage").value.trim();
+    if (!message) {
+        alert("Enter a notification message.");
+        return;
+    }
+    const users = getSavedUsers();
+    if (users.length === 0) {
+        document.getElementById("DevOutput").innerText = "No users to notify.";
+        return;
+    }
+    users.forEach(user => {
+        if (!Array.isArray(user.notifications)) {
+            user.notifications = [];
+        }
+        user.notifications.push({ text: message, date: new Date().toISOString() });
+    });
+    setSavedUsers(users);
+    document.getElementById("DevOutput").innerText = `Notified ${users.length} users.`;
+}
+
+function clearNotifications() {
+    if (!isDeveloper) {
+        alert("Developer access required.");
+        return;
+    }
+    const users = getSavedUsers();
+    if (users.length === 0) {
+        document.getElementById("DevOutput").innerText = "No users to clear notifications for.";
+        return;
+    }
+    users.forEach(user => {
+        user.notifications = [];
+    });
+    setSavedUsers(users);
+    document.getElementById("DevOutput").innerText = "Cleared notifications for all users.";
+}
+
+function saveSession() {
+    const sessionData = {
+        isUserLoggedIn: isUserLoggedIn,
+        userData: currentUserData,
+    };
+    localStorage.setItem("sessionData", JSON.stringify(sessionData));
+}
+
+function clearSession() {
+    localStorage.removeItem("sessionData");
+}
+
+function UserLoggedIn(userData) {
+    isUserLoggedIn = true;
+    currentUserData = userData || currentUserData || getSavedUser() || { username: "Guest", ip: "unknown", lastLogin: new Date().toISOString() };
+    isDeveloper = currentUserData?.username === DEVELOPER_USERNAME;
+    setProfileVisibility(true);
+    updateAuthNav();
+    updateDevNav();
+    saveSession();
+    Home();
+}
+
+function UserLoggedOut() {
+    isUserLoggedIn = false;
+    currentUserData = null;
+    setProfileVisibility(false);
+    updateAuthNav();
+    clearSession();
+    Home();
+}
+
+function Logout() {
+    UserLoggedOut();
+}
+
+const loginFormHTML = document.getElementById("LoginForm");
+const registerFormHTML = document.getElementById("RegisterForm");
+
+function showLoginForm() {
+    document.getElementById("DeveloperContent").style.display = "none";
+    document.getElementById("NotificationsContent").style.display = "none";
+    document.getElementById("SheetMusicViewer").style.display = "none";
+    loginFormHTML.style.display = "block";
+    registerFormHTML.style.display = "none";
+}
+
+function showRegisterForm() {
+    document.getElementById("DeveloperContent").style.display = "none";
+    document.getElementById("NotificationsContent").style.display = "none";
+    document.getElementById("SheetMusicViewer").style.display = "none";
+    registerFormHTML.style.display = "block";
+    loginFormHTML.style.display = "none";
+}
+
+async function submitLog() {
+    const username = document.getElementById("username").value.trim();
+    const password = document.getElementById("password").value;
+
+    if (!username || !password) {
+        alert("Please enter both username and password.");
+        return;
+    }
+
+    const savedUser = findUser(username);
+    if (!savedUser || savedUser.password !== password) {
+        alert("Username or password is incorrect.");
+        return;
+    }
+
+    if (savedUser.banned) {
+        alert("This account has been banned. Contact the developer.");
+        return;
+    }
+
+    savedUser.ip = await retrieveIP();
+    savedUser.lastLogin = new Date().toISOString();
+    saveUserCredentials(savedUser);
+
+    alert("Logged in successfully!");
+    UserLoggedIn(savedUser);
+    loginFormHTML.style.display = "none";
+    registerFormHTML.style.display = "none";
+}
+
+async function submitReg() {
+    const newUsername = document.getElementById("newUsername").value.trim();
+    const newPassword = document.getElementById("newPassword").value;
+    const confirmPassword = document.getElementById("confirmPassword").value;
+
+    if (!newUsername || !newPassword || !confirmPassword) {
+        alert("Please complete all registration fields.");
+        return;
+    }
+
+    const savedUser = findUser(newUsername);
+    if (savedUser) {
+        alert("Username already exists. Please choose a different username.");
+        return;
+    }
+
+    if (newPassword !== confirmPassword) {
+        alert("Passwords do not match!");
+        return;
+    }
+
+    const ip = await retrieveIP();
+    const userData = {
+        username: newUsername,
+        password: newPassword,
+        ip: ip,
+        lastLogin: new Date().toISOString(),
+        banned: false,
+        notifications: [],
+    };
+
+    saveUserCredentials(userData);
+    alert("Registration successful!");
+    UserLoggedIn(userData);
+    loginFormHTML.style.display = "none";
+    registerFormHTML.style.display = "none";
+}
+
+async function retrieveIP() {
+    try {
+        const response = await fetch("https://api.ipify.org?format=json");
+        if (!response.ok) {
+            throw new Error("IP lookup failed");
+        }
+        const data = await response.json();
+        return data.ip || "unknown";
+    } catch (error) {
+        console.warn("Could not retrieve IP address:", error);
+        return "unknown";
+    }
+}
+
+// after login/registration, site saves user data, ip and login status, so next time user opens the site, they are already logged in.

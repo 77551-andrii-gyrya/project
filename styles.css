@@ -1,0 +1,36 @@
+td {
+    border: 2px solid black;
+    background-color: lightgray;
+    margin: 10px;
+}
+section
+{
+    background-color: lightgray;
+    margin: 10px;
+}
+td.section
+{
+    background-color: none;
+    margin: 10px;
+}
+#kontroli.table.tr.td.section{
+    background-color: lightblue;
+    transition-delay: 4ms ease-in-out;
+}
+#kontroli.table.tr.td.section:active {
+    background-color: lightslategray;
+    transition-delay: 4ms ease-in-out;
+}
+#profileImg {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 2px solid black;
+}
+#Profile{
+    display: none;
+}
+
+#Logout{
+    display: none;
+}
