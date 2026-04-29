@@ -21,6 +21,7 @@ function Home() {
         document.getElementById("NotificationsContent").style.display = "none";
         document.getElementById("LoginRegContent").style.display = "none";
         document.getElementById("DeveloperContent").style.display = "none";
+        document.getElementById("ProfileContent").style.display = "none";
         document.getElementById("HomeMessage").innerText = isUserLoggedIn ? `Welcome back, ${currentUserData.username}! Browse the catalog or upload new sheet music.` : "Browse the catalog, upload sheet music, and enjoy the score library.";
         isHomeShown = true;
         isCatalogShown = false;
@@ -40,6 +41,7 @@ function Catalog() {
     document.getElementById("NotificationsContent").style.display = "none";
     document.getElementById("LoginRegContent").style.display = "none";
     document.getElementById("DeveloperContent").style.display = "none";
+    document.getElementById("ProfileContent").style.display = "none";
     isHomeShown = false;
     isCatalogShown = true;
     isAboutUSShown = false;
@@ -74,6 +76,7 @@ function Contact() {
         document.getElementById("NotificationsContent").style.display = "none";
         document.getElementById("LoginRegContent").style.display = "none";
         document.getElementById("DeveloperContent").style.display = "none";
+        document.getElementById("ProfileContent").style.display = "none";
         isHomeShown = false;
         isCatalogShown = false;
         isAboutUSShown = false;
@@ -91,6 +94,7 @@ function Login() {
         document.getElementById("ContactContent").style.display = "none";
         document.getElementById("NotificationsContent").style.display = "none";
         document.getElementById("DeveloperContent").style.display = "none";
+        document.getElementById("ProfileContent").style.display = "none";
         document.getElementById("LoginRegContent").style.display = "block";
         loginFormHTML.style.display = "none";
         registerFormHTML.style.display = "none";
@@ -103,13 +107,87 @@ function Login() {
 }
 
 function Profile() {
-    if (isUserLoggedIn) {
-        const username = currentUserData?.username || "User";
-        const ip = currentUserData?.ip || "unknown";
-        alert("Profile button clicked!\nLogged in as: " + username + "\nIP: " + ip);
-    } else {
-        alert("Please log in to view your profile.");
+    if (!isUserLoggedIn) {
+        alert("Please log in to view and edit your profile.");
+        return;
     }
+
+    document.getElementById("HomeContent").style.display = "none";
+    document.getElementById("CatalogContent").style.display = "none";
+    document.getElementById("SheetMusicViewer").style.display = "none";
+    document.getElementById("AboutUSContent").style.display = "none";
+    document.getElementById("ContactContent").style.display = "none";
+    document.getElementById("NotificationsContent").style.display = "none";
+    document.getElementById("DeveloperContent").style.display = "none";
+    document.getElementById("LoginRegContent").style.display = "none";
+    document.getElementById("ProfileContent").style.display = "block";
+    renderProfile();
+}
+
+function renderProfile() {
+    const profileUsername = document.getElementById("ProfileUsername");
+    const profileIP = document.getElementById("ProfileIP");
+    const profileLastLogin = document.getElementById("ProfileLastLogin");
+    const profileStatus = document.getElementById("ProfileStatus");
+
+    profileUsername.innerText = currentUserData?.username || "Unknown";
+    profileIP.innerText = currentUserData?.ip || "Unknown";
+    profileLastLogin.innerText = currentUserData?.lastLogin ? new Date(currentUserData.lastLogin).toLocaleString() : "Never";
+    document.getElementById("ProfileStatus").innerText = "Update your password or email address below.";
+    document.getElementById("profileCurrentPassword").value = "";
+    document.getElementById("profileNewPassword").value = "";
+    document.getElementById("profileConfirmNewPassword").value = "";
+    document.getElementById("profileEmail").value = currentUserData?.email || "";
+}
+
+function saveProfileChanges() {
+    if (!isUserLoggedIn) {
+        alert("Please log in to edit your profile.");
+        return;
+    }
+
+    const currentPassword = document.getElementById("profileCurrentPassword").value;
+    const newPassword = document.getElementById("profileNewPassword").value;
+    const confirmNewPassword = document.getElementById("profileConfirmNewPassword").value;
+    const newEmail = document.getElementById("profileEmail").value.trim();
+    const status = document.getElementById("ProfileStatus");
+
+    if (!currentPassword) {
+        status.innerText = "Enter your current password to save changes.";
+        return;
+    }
+
+    const savedUser = findUser(currentUserData.username);
+    if (!savedUser || savedUser.password !== currentPassword) {
+        status.innerText = "Current password is incorrect.";
+        return;
+    }
+
+    if (newPassword || confirmNewPassword) {
+        if (newPassword !== confirmNewPassword) {
+            status.innerText = "New passwords do not match.";
+            return;
+        }
+        if (newPassword.length < 4) {
+            status.innerText = "New password must be at least 4 characters.";
+            return;
+        }
+        savedUser.password = newPassword;
+    }
+
+    if (newEmail) {
+        if (!/^\S+@\S+\.\S+$/.test(newEmail)) {
+            status.innerText = "Please enter a valid email address.";
+            return;
+        }
+        savedUser.email = newEmail;
+    }
+
+    saveUserCredentials(savedUser);
+    currentUserData = savedUser;
+    saveSession();
+    renderProfile();
+    status.innerText = "Profile updated successfully.";
 }
 
 async function SiteLoaded() {
@@ -122,6 +200,7 @@ async function SiteLoaded() {
     document.getElementById("AboutUSContent").style.display = "none";
     document.getElementById("ContactContent").style.display = "none";
     document.getElementById("DeveloperContent").style.display = "none";
+    document.getElementById("ProfileContent").style.display = "none";
     document.getElementById("LoginRegContent").style.display = "none";
     updateAuthNav();
     updateDevNav();
@@ -200,6 +279,7 @@ function showDeveloperPanel() {
     document.getElementById("NotificationsContent").style.display = "none";
     document.getElementById("LoginRegContent").style.display = "none";
     document.getElementById("DeveloperContent").style.display = "block";
+    document.getElementById("ProfileContent").style.display = "none";
     isHomeShown = false;
     isCatalogShown = false;
     isAboutUSShown = false;
@@ -222,6 +302,7 @@ function ShowNotifications() {
     document.getElementById("DeveloperContent").style.display = "none";
     document.getElementById("LoginRegContent").style.display = "none";
     document.getElementById("NotificationsContent").style.display = "block";
+    document.getElementById("ProfileContent").style.display = "none";
     renderNotifications();
 }
 
@@ -497,490 +578,4 @@ function renderSheetMusicViewer(item) {
     const editSection = document.getElementById("ViewerEdit");
     if (isItemOwner(item)) {
         editSection.innerHTML = `
-            <h3>Edit your upload</h3>
-            <div>
-                <label for="EditTitle">Title:</label>
-                <input type="text" id="EditTitle" value="${escapeHtml(item.title)}">
-            </div>
-            <div>
-                <label for="EditComposer">Composer:</label>
-                <input type="text" id="EditComposer" value="${escapeHtml(item.composer)}">
-            </div>
-            <div>
-                <label for="EditGenre">Genre:</label>
-                <input type="text" id="EditGenre" value="${escapeHtml(item.genre || "")}">
-            </div>
-            <button type="button" onclick="saveSheetMusicChanges()">Save Changes</button>
-        `;
-    } else {
-        editSection.innerHTML = "";
-    }
-}
-
-function escapeHtml(value) {
-    return String(value || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\"/g, "&quot;").replace(/'/g, "&#39;");
-}
-
-function saveSheetMusicChanges() {
-    if (!isUserLoggedIn || !currentSheetMusicId) {
-        alert("Please log in and select your sheet music to edit.");
-        return;
-    }
-
-    const title = document.getElementById("EditTitle").value.trim();
-    const composer = document.getElementById("EditComposer").value.trim();
-    const genre = document.getElementById("EditGenre").value.trim();
-
-    if (!title || !composer || !genre) {
-        alert("Title, composer, and genre are required.");
-        return;
-    }
-
-    const items = getSheetMusicLibrary();
-    const item = items.find(entry => entry.id === currentSheetMusicId);
-    if (!item) {
-        alert("Sheet music not found.");
-        return;
-    }
-    if (!isItemOwner(item)) {
-        alert("Only the owner can edit this upload.");
-        return;
-    }
-
-    item.title = title;
-    item.composer = composer;
-    item.genre = genre;
-    saveSheetMusicLibrary(items);
-    renderSheetMusicViewer(item);
-    renderCatalog();
-    alert("Your upload details have been updated.");
-}
-
-function submitComment() {
-    if (!isUserLoggedIn) {
-        alert("Log in to comment.");
-        return;
-    }
-    const commentText = document.getElementById("CommentText").value.trim();
-    if (!commentText) {
-        alert("Enter a comment.");
-        return;
-    }
-    const items = getSheetMusicLibrary();
-    const item = items.find(entry => entry.id === currentSheetMusicId);
-    if (!item) {
-        alert("Sheet music not found.");
-        return;
-    }
-    item.comments = item.comments || [];
-    item.comments.push({
-        user: currentUserData.username,
-        text: commentText,
-        date: new Date().toISOString(),
-    });
-    saveSheetMusicLibrary(items);
-    renderSheetMusicViewer(item);
-}
-
-function submitRating() {
-    if (!isUserLoggedIn) {
-        alert("Log in to rate.");
-        return;
-    }
-    const ratingValue = parseInt(document.getElementById("RatingValue").value, 10);
-    if (!ratingValue || ratingValue < 1 || ratingValue > 5) {
-        alert("Select a valid rating.");
-        return;
-    }
-    const items = getSheetMusicLibrary();
-    const item = items.find(entry => entry.id === currentSheetMusicId);
-    if (!item) {
-        alert("Sheet music not found.");
-        return;
-    }
-    item.ratings = item.ratings || [];
-    const existing = item.ratings.find(r => r.user === currentUserData.username);
-    if (existing) {
-        existing.value = ratingValue;
-        existing.date = new Date().toISOString();
-    } else {
-        item.ratings.push({
-            user: currentUserData.username,
-            value: ratingValue,
-            date: new Date().toISOString(),
-        });
-    }
-    saveSheetMusicLibrary(items);
-    renderSheetMusicViewer(item);
-}
-
-function submitContact() {
-    const name = document.getElementById("contactName").value.trim();
-    const email = document.getElementById("contactEmail").value.trim();
-    const message = document.getElementById("contactMessage").value.trim();
-    const status = document.getElementById("ContactStatus");
-    if (!name || !email || !message) {
-        status.innerText = "Please fill in all contact fields.";
-        return;
-    }
-    status.innerText = `Thank you, ${name}. Your message has been received.`;
-    document.getElementById("contactName").value = "";
-    document.getElementById("contactEmail").value = "";
-    document.getElementById("contactMessage").value = "";
-}
-
-function refreshCurrentUserData() {
-    if (!currentUserData?.username) {
-        return;
-    }
-    const latest = findUser(currentUserData.username);
-    if (latest) {
-        currentUserData = latest;
-        saveSession();
-    }
-}
-
-function getSavedUsers() {
-    const saved = localStorage.getItem("savedUsers");
-    if (!saved) {
-        return [];
-    }
-
-    try {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-            return parsed;
-        }
-        if (parsed && parsed.username) {
-            return [parsed];
-        }
-    } catch (error) {
-        console.warn("Failed to parse saved user data:", error);
-    }
-    return [];
-}
-
-function setSavedUsers(users) {
-    localStorage.setItem("savedUsers", JSON.stringify(users));
-}
-
-function ensureDeveloperAccount() {
-    const developer = findUser(DEVELOPER_USERNAME);
-    if (!developer) {
-        saveUserCredentials({
-            username: DEVELOPER_USERNAME,
-            password: DEVELOPER_PASSWORD,
-            authenticatorCode: "000000",
-            ip: "developer",
-            lastLogin: null,
-            banned: false,
-            notifications: [],
-        });
-    }
-}
-
-function findUser(username) {
-    return getSavedUsers().find(user => user.username === username) || null;
-}
-
-function getSavedUser() {
-    const users = getSavedUsers();
-    return users.length > 0 ? users[0] : null;
-}
-
-function saveUserCredentials(userData) {
-    const users = getSavedUsers();
-    const existingIndex = users.findIndex(user => user.username === userData.username);
-    if (existingIndex >= 0) {
-        users[existingIndex] = userData;
-    } else {
-        users.push(userData);
-    }
-    setSavedUsers(users);
-}
-
-function clearAllUsers() {
-    if (!isDeveloper) {
-        alert("Developer access required.");
-        return;
-    }
-    localStorage.removeItem("savedUsers");
-    document.getElementById("DevOutput").innerText = "All registered users have been cleared.";
-    alert("All user registrations removed.");
-}
-
-function showDevUserStats() {
-    if (!isDeveloper) {
-        alert("Developer access required.");
-        return;
-    }
-    const users = getSavedUsers();
-    let output = `Total registered users: ${users.length}`;
-    if (users.length > 0) {
-        output += "\n\nUsers:\n" + users.map(u => `${u.username} (last login: ${u.lastLogin}, ip: ${u.ip}, banned: ${u.banned ? "yes" : "no"}, notifications: ${u.notifications?.length || 0})`).join("\n");
-    }
-    document.getElementById("DevOutput").innerText = output;
-}
-
-function banUser() {
-    if (!isDeveloper) {
-        alert("Developer access required.");
-        return;
-    }
-    const username = document.getElementById("DevUsername").value.trim();
-    if (!username) {
-        alert("Enter a username to ban.");
-        return;
-    }
-    const user = findUser(username);
-    if (!user) {
-        alert("User not found.");
-        return;
-    }
-    if (user.banned) {
-        alert("User is already banned.");
-        return;
-    }
-    user.banned = true;
-    saveUserCredentials(user);
-    document.getElementById("DevOutput").innerText = `User ${username} has been banned.`;
-}
-
-function unbanUser() {
-    if (!isDeveloper) {
-        alert("Developer access required.");
-        return;
-    }
-    const username = document.getElementById("DevUsername").value.trim();
-    if (!username) {
-        alert("Enter a username to unban.");
-        return;
-    }
-    const user = findUser(username);
-    if (!user) {
-        alert("User not found.");
-        return;
-    }
-    if (!user.banned) {
-        alert("User is not banned.");
-        return;
-    }
-    user.banned = false;
-    saveUserCredentials(user);
-    document.getElementById("DevOutput").innerText = `User ${username} has been unbanned.`;
-}
-
-function showBannedUsers() {
-    if (!isDeveloper) {
-        alert("Developer access required.");
-        return;
-    }
-    const users = getSavedUsers().filter(user => user.banned);
-    if (users.length === 0) {
-        document.getElementById("DevOutput").innerText = "No banned users.";
-        return;
-    }
-    document.getElementById("DevOutput").innerText = `Banned users:\n${users.map(user => user.username).join("\n")}`;
-}
-
-function notifyUsers() {
-    if (!isDeveloper) {
-        alert("Developer access required.");
-        return;
-    }
-    const message = document.getElementById("DevMessage").value.trim();
-    if (!message) {
-        alert("Enter a notification message.");
-        return;
-    }
-    const users = getSavedUsers();
-    if (users.length === 0) {
-        document.getElementById("DevOutput").innerText = "No users to notify.";
-        return;
-    }
-    users.forEach(user => {
-        if (!Array.isArray(user.notifications)) {
-            user.notifications = [];
-        }
-        user.notifications.push({ text: message, date: new Date().toISOString() });
-    });
-    setSavedUsers(users);
-    document.getElementById("DevOutput").innerText = `Notified ${users.length} users.`;
-}
-
-function clearNotifications() {
-    if (!isDeveloper) {
-        alert("Developer access required.");
-        return;
-    }
-    const users = getSavedUsers();
-    if (users.length === 0) {
-        document.getElementById("DevOutput").innerText = "No users to clear notifications for.";
-        return;
-    }
-    users.forEach(user => {
-        user.notifications = [];
-    });
-    setSavedUsers(users);
-    document.getElementById("DevOutput").innerText = "Cleared notifications for all users.";
-}
-
-function saveSession() {
-    const sessionData = {
-        isUserLoggedIn: isUserLoggedIn,
-        userData: currentUserData,
-    };
-    localStorage.setItem("sessionData", JSON.stringify(sessionData));
-}
-
-function clearSession() {
-    localStorage.removeItem("sessionData");
-}
-
-function UserLoggedIn(userData) {
-    isUserLoggedIn = true;
-    currentUserData = userData || currentUserData || getSavedUser() || { username: "Guest", ip: "unknown", lastLogin: new Date().toISOString() };
-    isDeveloper = currentUserData?.username === DEVELOPER_USERNAME;
-    setProfileVisibility(true);
-    updateAuthNav();
-    updateDevNav();
-    saveSession();
-    Home();
-}
-
-function UserLoggedOut() {
-    isUserLoggedIn = false;
-    currentUserData = null;
-    setProfileVisibility(false);
-    updateAuthNav();
-    clearSession();
-    Home();
-}
-
-function Logout() {
-    UserLoggedOut();
-}
-
-const loginFormHTML = document.getElementById("LoginForm");
-const registerFormHTML = document.getElementById("RegisterForm");
-
-function showLoginForm() {
-    document.getElementById("DeveloperContent").style.display = "none";
-    document.getElementById("NotificationsContent").style.display = "none";
-    document.getElementById("SheetMusicViewer").style.display = "none";
-    loginFormHTML.style.display = "block";
-    registerFormHTML.style.display = "none";
-}
-
-function showRegisterForm() {
-    document.getElementById("DeveloperContent").style.display = "none";
-    document.getElementById("NotificationsContent").style.display = "none";
-    document.getElementById("SheetMusicViewer").style.display = "none";
-    registerFormHTML.style.display = "block";
-    loginFormHTML.style.display = "none";
-}
-
-async function submitLog() {
-    const username = document.getElementById("username").value.trim();
-    const password = document.getElementById("password").value;
-    const authCode = document.getElementById("authCode").value.trim();
-
-    if (!username || !password || !authCode) {
-        alert("Please enter username, password, and authenticator code.");
-        return;
-    }
-
-    const savedUser = findUser(username);
-    if (!savedUser || savedUser.password !== password) {
-        alert("Username or password is incorrect.");
-        return;
-    }
-
-    if (savedUser.authenticatorCode) {
-        if (savedUser.authenticatorCode !== authCode) {
-            alert("Authenticator code is incorrect.");
-            return;
-        }
-    }
-
-    if (savedUser.banned) {
-        alert("This account has been banned. Contact the developer.");
-        return;
-    }
-
-    savedUser.ip = await retrieveIP();
-    savedUser.lastLogin = new Date().toISOString();
-    saveUserCredentials(savedUser);
-
-    alert("Logged in successfully!");
-    UserLoggedIn(savedUser);
-    loginFormHTML.style.display = "none";
-    registerFormHTML.style.display = "none";
-}
-
-async function submitReg() {
-    const newUsername = document.getElementById("newUsername").value.trim();
-    const newPassword = document.getElementById("newPassword").value;
-    const confirmPassword = document.getElementById("confirmPassword").value;
-    const authCode = document.getElementById("authCode").value.trim();
-    const confirmAuthCode = document.getElementById("confirmAuthCode").value.trim();
-
-    if (!newUsername || !newPassword || !confirmPassword || !authCode || !confirmAuthCode) {
-        alert("Please complete all registration fields.");
-        return;
-    }
-
-    const savedUser = findUser(newUsername);
-    if (savedUser) {
-        alert("Username already exists. Please choose a different username.");
-        return;
-    }
-
-    if (newPassword !== confirmPassword) {
-        alert("Passwords do not match!");
-        return;
-    }
-
-    if (authCode !== confirmAuthCode) {
-        alert("Authenticator codes do not match!");
-        return;
-    }
-
-    if (!/^\d{4,8}$/.test(authCode)) {
-        alert("Authenticator code must be 4-8 digits.");
-        return;
-    }
-
-    const ip = await retrieveIP();
-    const userData = {
-        username: newUsername,
-        password: newPassword,
-        authenticatorCode: authCode,
-        ip: ip,
-        lastLogin: new Date().toISOString(),
-        banned: false,
-        notifications: [],
-    };
-
-    saveUserCredentials(userData);
-    alert("Registration successful! Your authenticator code is now required for login.");
-    UserLoggedIn(userData);
-    loginFormHTML.style.display = "none";
-    registerFormHTML.style.display = "none";
-}
-
-async function retrieveIP() {
-    try {
-        const response = await fetch("https://api.ipify.org?format=json");
-        if (!response.ok) {
-            throw new Error("IP lookup failed");
-        }
-        const data = await response.json();
-        return data.ip || "unknown";
-    } catch (error) {
-        console.warn("Could not retrieve IP address:", error);
-        return "unknown";
-    }
-}
-
-// after login/registration, site saves user data, ip and login status, so next time user opens the site, they are already logged in.
+    
