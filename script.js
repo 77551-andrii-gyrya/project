@@ -1005,6 +1005,45 @@ function showRegisterForm() {
     loginFormHTML.style.display = "none";
 }
 
+async function requestLoginCode() {
+    const username = document.getElementById("username").value.trim();
+    const password = document.getElementById("password").value;
+    const loginEmail = document.getElementById("loginEmail").value.trim();
+
+    if (!username || !password || !loginEmail) {
+        alert("Please enter username, password, and email before requesting a code.");
+        return;
+    }
+
+    const savedUser = findUser(username);
+    if (!savedUser || savedUser.password !== password) {
+        alert("Username or password is incorrect.");
+        return;
+    }
+
+    if (savedUser.email !== loginEmail) {
+        alert("Please enter the email associated with this account.");
+        return;
+    }
+
+    if (savedUser.banned) {
+        alert("This account has been banned. Contact the developer.");
+        return;
+    }
+
+    const newCode = generateAuthCode();
+    savedUser.pendingAuthCode = newCode;
+    saveUserCredentials(savedUser);
+
+    simulateEmailSend(
+        savedUser.email,
+        "Your one-time login code",
+        `Hello ${savedUser.username},\n\nYour one-time authenticator code is: ${newCode}\nUse this code to complete login.`
+    );
+
+    setLoginStatus(`A unique authenticator code has been sent to ${savedUser.email}. Enter it below to finish login.`);
+}
+
 async function submitLog() {
     const username = document.getElementById("username").value.trim();
     const password = document.getElementById("password").value;
@@ -1033,17 +1072,7 @@ async function submitLog() {
     }
 
     if (!authCode) {
-        const newCode = generateAuthCode();
-        savedUser.pendingAuthCode = newCode;
-        saveUserCredentials(savedUser);
-
-        simulateEmailSend(
-            savedUser.email,
-            "Your one-time login code",
-            `Hello ${savedUser.username},\n\nYour one-time authenticator code is: ${newCode}\nUse this code to complete login.`
-        );
-
-        setLoginStatus(`A unique authenticator code has been sent to ${savedUser.email}. Enter it above to finish login.`);
+        alert("Please enter the authenticator code that was sent to your email.");
         return;
     }
 
