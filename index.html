@@ -133,6 +133,38 @@
         <button type="button" onclick="Home()">Back to Home</button>
     </div>
 
+    <div id="ProfileContent" style="display:none;">
+        <h1>My Profile</h1>
+        <p id="ProfileStatus"></p>
+        <div>
+            <strong>Username:</strong> <span id="ProfileUsername"></span>
+        </div>
+        <div>
+            <strong>IP address:</strong> <span id="ProfileIP"></span>
+        </div>
+        <div>
+            <strong>Last login:</strong> <span id="ProfileLastLogin"></span>
+        </div>
+        <div>
+            <label for="profileCurrentPassword">Current password:</label>
+            <input type="password" id="profileCurrentPassword" placeholder="Enter current password">
+        </div>
+        <div>
+            <label for="profileNewPassword">New password:</label>
+            <input type="password" id="profileNewPassword" placeholder="Leave blank to keep current password">
+        </div>
+        <div>
+            <label for="profileConfirmNewPassword">Confirm new password:</label>
+            <input type="password" id="profileConfirmNewPassword" placeholder="Repeat new password">
+        </div>
+        <div>
+            <label for="profileEmail">Email:</label>
+            <input type="email" id="profileEmail" placeholder="user@email.com">
+        </div>
+        <button type="button" onclick="saveProfileChanges()">Save Profile</button>
+        <button type="button" onclick="Home()">Back to Home</button>
+    </div>
+
     <div id="LoginRegContent" style="display:none;">
         <h1>Login / Register</h1>
         <div>
@@ -146,8 +178,9 @@
                 <label for="password">Password:</label>
                 <input type="password" id="password" name="password" required>
                 <label for="authCode">Authenticator code:</label>
-                <input type="text" id="authCode" name="authCode" placeholder="Enter your code" required>
-                <button type="button" onclick="submitLog()">Login</button>
+                <input type="text" id="authCode" name="authCode" placeholder="Enter the code sent to your email">
+                <button type="button" onclick="submitLog()">Login / Request Code</button>
+                <p id="LoginStatus"></p>
             </form>
         </div>
         <div id="RegisterForm" style="display:none;">
@@ -158,10 +191,8 @@
                 <input type="password" id="newPassword" name="newPassword" required>
                 <label for="confirmPassword">Confirm Password:</label>
                 <input type="password" id="confirmPassword" name="confirmPassword" required>
-                <label for="authCode">Authenticator code:</label>
-                <input type="text" id="authCode" name="authCode" placeholder="6-digit code" required>
-                <label for="confirmAuthCode">Confirm Authenticator code:</label>
-                <input type="text" id="confirmAuthCode" name="confirmAuthCode" placeholder="Repeat authenticator code" required>
+                <label for="newEmail">Email:</label>
+                <input type="email" id="newEmail" name="newEmail" required placeholder="your@email.com">
                 <button type="button" onclick="submitReg()">Register</button>
             </form>
         </div>
