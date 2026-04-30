@@ -133,11 +133,10 @@ function renderProfile() {
     profileUsername.innerText = currentUserData?.username || "Unknown";
     profileIP.innerText = currentUserData?.ip || "Unknown";
     profileLastLogin.innerText = currentUserData?.lastLogin ? new Date(currentUserData.lastLogin).toLocaleString() : "Never";
-    document.getElementById("ProfileStatus").innerText = "Update your password or email address below.";
+    document.getElementById("ProfileStatus").innerText = "Update your password below.";
     document.getElementById("profileCurrentPassword").value = "";
     document.getElementById("profileNewPassword").value = "";
     document.getElementById("profileConfirmNewPassword").value = "";
-    document.getElementById("profileEmail").value = currentUserData?.email || "";
 }
 
 function saveProfileChanges() {
@@ -149,7 +148,6 @@ function saveProfileChanges() {
     const currentPassword = document.getElementById("profileCurrentPassword").value;
     const newPassword = document.getElementById("profileNewPassword").value;
     const confirmNewPassword = document.getElementById("profileConfirmNewPassword").value;
-    const newEmail = document.getElementById("profileEmail").value.trim();
     const status = document.getElementById("ProfileStatus");
 
     if (!currentPassword) {
@@ -173,14 +171,6 @@ function saveProfileChanges() {
             return;
         }
         savedUser.password = newPassword;
-    }
-
-    if (newEmail) {
-        if (!/^\S+@\S+\.\S+$/.test(newEmail)) {
-            status.innerText = "Please enter a valid email address.";
-            return;
-        }
-        savedUser.email = newEmail;
     }
 
     saveUserCredentials(savedUser);
@@ -745,39 +735,6 @@ function setSavedUsers(users) {
     localStorage.setItem("savedUsers", JSON.stringify(users));
 }
 
-function generateAuthCode() {
-    return Math.floor(100000 + Math.random() * 900000).toString();
-}
-
-function getEmailInbox() {
-    const saved = localStorage.getItem("emailInbox");
-    if (!saved) {
-        return [];
-    }
-
-    try {
-        const parsed = JSON.parse(saved);
-        return Array.isArray(parsed) ? parsed : [];
-    } catch (error) {
-        console.warn("Failed to parse email inbox:", error);
-        return [];
-    }
-}
-
-function saveEmailInbox(messages) {
-    localStorage.setItem("emailInbox", JSON.stringify(messages));
-}
-
-function simulateEmailSend(to, subject, body) {
-    const inbox = getEmailInbox();
-    inbox.push({
-        to,
-        subject,
-        body,
-        date: new Date().toISOString(),
-    });
-    saveEmailInbox(inbox);
-}
 
 function setLoginStatus(message) {
     const status = document.getElementById("LoginStatus");
@@ -792,8 +749,6 @@ function ensureDeveloperAccount() {
         saveUserCredentials({
             username: DEVELOPER_USERNAME,
             password: DEVELOPER_PASSWORD,
-            email: "developer@local",
-            pendingAuthCode: null,
             ip: "developer",
             lastLogin: null,
             banned: false,
@@ -1005,53 +960,11 @@ function showRegisterForm() {
     loginFormHTML.style.display = "none";
 }
 
-async function requestLoginCode() {
-    const username = document.getElementById("username").value.trim();
-    const password = document.getElementById("password").value;
-    const loginEmail = document.getElementById("loginEmail").value.trim();
-
-    if (!username || !password || !loginEmail) {
-        alert("Please enter username, password, and email before requesting a code.");
-        return;
-    }
-
-    const savedUser = findUser(username);
-    if (!savedUser || savedUser.password !== password) {
-        alert("Username or password is incorrect.");
-        return;
-    }
-
-    if (savedUser.email !== loginEmail) {
-        alert("Please enter the email associated with this account.");
-        return;
-    }
-
-    if (savedUser.banned) {
-        alert("This account has been banned. Contact the developer.");
-        return;
-    }
-
-    const newCode = generateAuthCode();
-    savedUser.pendingAuthCode = newCode;
-    saveUserCredentials(savedUser);
-
-    simulateEmailSend(
-        savedUser.email,
-        "Your one-time login code",
-        `Hello ${savedUser.username},\n\nYour one-time authenticator code is: ${newCode}\nUse this code to complete login.`
-    );
-
-    setLoginStatus(`A unique authenticator code has been sent to ${savedUser.email}. Enter it below to finish login.`);
-}
-
 async function submitLog() {
     const username = document.getElementById("username").value.trim();
     const password = document.getElementById("password").value;
-    const loginEmail = document.getElementById("loginEmail").value.trim();
-    const authCode = document.getElementById("authCode").value.trim();
-
-    if (!username || !password || !loginEmail) {
-        alert("Please enter username, password, and email.");
+    if (!username || !password) {
+        alert("Please enter username and password.");
         return;
     }
 
@@ -1061,29 +974,13 @@ async function submitLog() {
         return;
     }
 
-    if (savedUser.email !== loginEmail) {
-        alert("Please enter the email associated with this account.");
-        return;
-    }
-
     if (savedUser.banned) {
         alert("This account has been banned. Contact the developer.");
-        return;
-    }
-
-    if (!authCode) {
-        alert("Please enter the authenticator code that was sent to your email.");
-        return;
-    }
-
-    if (savedUser.pendingAuthCode !== authCode) {
-        alert("Authenticator code is incorrect or expired.");
         return;
     }
 
     savedUser.ip = await retrieveIP();
     savedUser.lastLogin = new Date().toISOString();
-    savedUser.pendingAuthCode = null;
     saveUserCredentials(savedUser);
 
     alert("Logged in successfully!");
@@ -1097,9 +994,8 @@ async function submitReg() {
     const newUsername = document.getElementById("newUsername").value.trim();
     const newPassword = document.getElementById("newPassword").value;
     const confirmPassword = document.getElementById("confirmPassword").value;
-    const newEmail = document.getElementById("newEmail").value.trim();
 
-    if (!newUsername || !newPassword || !confirmPassword || !newEmail) {
+    if (!newUsername || !newPassword || !confirmPassword) {
         alert("Please complete all registration fields.");
         return;
     }
@@ -1115,17 +1011,10 @@ async function submitReg() {
         return;
     }
 
-    if (!/^\S+@\S+\.\S+$/.test(newEmail)) {
-        alert("Please enter a valid email address.");
-        return;
-    }
-
     const ip = await retrieveIP();
     const userData = {
         username: newUsername,
         password: newPassword,
-        email: newEmail,
-        pendingAuthCode: null,
         ip: ip,
         lastLogin: new Date().toISOString(),
         banned: false,
@@ -1133,7 +1022,7 @@ async function submitReg() {
     };
 
     saveUserCredentials(userData);
-    alert("Registration successful! A unique authenticator code will be sent to your email on each login.");
+    alert("Registration successful! You can now log in with your username and password.");
     UserLoggedIn(userData);
     loginFormHTML.style.display = "none";
     registerFormHTML.style.display = "none";
