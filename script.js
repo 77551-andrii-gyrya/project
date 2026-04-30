@@ -621,13 +621,33 @@ function renderCatalog() {
         row.style.border = "1px solid #ddd";
         row.style.padding = "8px";
         const rating = item.ratings?.length > 0 ? (item.ratings.reduce((sum, r) => sum + r.value, 0) / item.ratings.length).toFixed(1) : "--";
-        [[item.title, item.subtitle || "", item.composer, item.genre || "Unknown", item.uploadedBy, rating]].flat().forEach(value => {
+
+        const values = [
+            item.title,
+            item.subtitle || "",
+            item.composer,
+            item.genre || "Unknown",
+            null,
+            rating,
+        ];
+
+        values.forEach((value, index) => {
             const td = document.createElement("td");
-            td.innerText = value;
             td.style.border = "1px solid #ddd";
             td.style.padding = "8px";
+            if (index === 4) {
+                const uploader = document.createElement("button");
+                uploader.type = "button";
+                uploader.className = "uploader-link";
+                uploader.innerText = item.uploadedBy;
+                uploader.onclick = () => showOtherUserProfile(encodeURIComponent(item.uploadedBy));
+                td.appendChild(uploader);
+            } else {
+                td.innerText = value;
+            }
             row.appendChild(td);
         });
+
         const actionsTd = document.createElement("td");
         actionsTd.style.border = "1px solid #ddd";
         actionsTd.style.padding = "8px";
@@ -644,6 +664,13 @@ function renderCatalog() {
             editButton.innerText = "Edit";
             editButton.onclick = () => showSheetMusicViewer(item.id);
             actionsTd.appendChild(editButton);
+        } else if (isUserLoggedIn) {
+            const messageButton = document.createElement("button");
+            messageButton.type = "button";
+            messageButton.style.marginLeft = "8px";
+            messageButton.innerText = "Message uploader";
+            messageButton.onclick = () => showOtherUserProfile(encodeURIComponent(item.uploadedBy));
+            actionsTd.appendChild(messageButton);
         }
 
         row.appendChild(actionsTd);
@@ -786,8 +813,9 @@ function closeSheetMusicViewer() {
 
 function renderSheetMusicViewer(item) {
     document.getElementById("ViewerTitle").innerText = item.title;
-    const subtitleText = item.subtitle ? ` — ${item.subtitle}` : "";
-    document.getElementById("ViewerMeta").innerText = `${item.composer}${subtitleText} | Genre: ${item.genre || "Unknown"} | Uploaded by: ${item.uploadedBy} | Uploaded: ${new Date(item.uploadDate).toLocaleString()}`;
+    const subtitleText = item.subtitle ? ` — ${escapeHtml(item.subtitle)}` : "";
+    const uploaderButton = `<button type="button" class="uploader-link" onclick="showOtherUserProfile('${encodeURIComponent(item.uploadedBy)}')">${escapeHtml(item.uploadedBy)}</button>`;
+    document.getElementById("ViewerMeta").innerHTML = `${escapeHtml(item.composer)}${subtitleText} | Genre: ${escapeHtml(item.genre || "Unknown")} | Uploaded by: ${uploaderButton} | Uploaded: ${new Date(item.uploadDate).toLocaleString()}`;
     document.getElementById("ViewerPdf").src = item.pdfData;
     const descriptionHtml = item.description ? `<p><strong>Description:</strong> ${escapeHtml(item.description)}</p>` : "";
     const descriptionContainer = document.getElementById("ViewerDescription");
