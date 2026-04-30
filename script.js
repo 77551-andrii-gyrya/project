@@ -380,7 +380,8 @@ function renderCatalog() {
             const matchesTitle = filters.title ? item.title.toLowerCase().includes(filters.title) : true;
             const matchesComposer = filters.composer ? item.composer.toLowerCase().includes(filters.composer) : true;
             const matchesGenre = filters.genre ? (item.genre || "").toLowerCase().includes(filters.genre) : true;
-            return matchesTitle && matchesComposer && matchesGenre;
+            const matchesSubtitle = filters.title ? (item.subtitle || "").toLowerCase().includes(filters.title) : true;
+            return (matchesTitle || matchesSubtitle) && matchesComposer && matchesGenre;
         });
     }
 
@@ -393,7 +394,7 @@ function renderCatalog() {
     table.style.width = "100%";
     table.style.borderCollapse = "collapse";
     const header = document.createElement("tr");
-    ["Title", "Composer", "Genre", "Uploaded by", "Rating", "Actions"].forEach(text => {
+    ["Title", "Subtitle", "Composer", "Genre", "Uploaded by", "Rating", "Actions"].forEach(text => {
         const th = document.createElement("th");
         th.innerText = text;
         th.style.border = "1px solid #ddd";
@@ -407,7 +408,7 @@ function renderCatalog() {
         row.style.border = "1px solid #ddd";
         row.style.padding = "8px";
         const rating = item.ratings?.length > 0 ? (item.ratings.reduce((sum, r) => sum + r.value, 0) / item.ratings.length).toFixed(1) : "--";
-        [[item.title, item.composer, item.genre || "Unknown", item.uploadedBy, rating]].flat().forEach(value => {
+        [[item.title, item.subtitle || "", item.composer, item.genre || "Unknown", item.uploadedBy, rating]].flat().forEach(value => {
             const td = document.createElement("td");
             td.innerText = value;
             td.style.border = "1px solid #ddd";
@@ -459,11 +460,13 @@ function addSheetMusic() {
         return;
     }
 
+    const subtitle = document.getElementById("sheetSubtitle").value.trim();
     const genre = document.getElementById("sheetGenre").value.trim();
     if (!genre) {
         status.innerText = "Please add a genre.";
         return;
     }
+    const description = document.getElementById("sheetDescription").value.trim();
     const file = fileInput.files[0];
     if (file.type !== "application/pdf") {
         status.innerText = "Only PDF files are supported.";
@@ -481,8 +484,10 @@ function addSheetMusic() {
         const newItem = {
             id: Date.now().toString(),
             title: title,
+            subtitle: subtitle,
             composer: composer,
             genre: genre,
+            description: description,
             uploadedBy: currentUserData?.username || "Guest",
             uploadDate: new Date().toISOString(),
             pdfData: dataURL,
@@ -496,6 +501,9 @@ function addSheetMusic() {
         fileInput.value = "";
         document.getElementById("sheetTitle").value = "";
         document.getElementById("sheetComposer").value = "";
+        document.getElementById("sheetSubtitle").value = "";
+        document.getElementById("sheetGenre").value = "";
+        document.getElementById("sheetDescription").value = "";
         renderCatalog();
     };
     reader.readAsDataURL(file);
@@ -529,8 +537,14 @@ function closeSheetMusicViewer() {
 
 function renderSheetMusicViewer(item) {
     document.getElementById("ViewerTitle").innerText = item.title;
-    document.getElementById("ViewerMeta").innerText = `Composer: ${item.composer} | Genre: ${item.genre || "Unknown"} | Uploaded by: ${item.uploadedBy} | Uploaded: ${new Date(item.uploadDate).toLocaleString()}`;
+    const subtitleText = item.subtitle ? ` — ${item.subtitle}` : "";
+    document.getElementById("ViewerMeta").innerText = `${item.composer}${subtitleText} | Genre: ${item.genre || "Unknown"} | Uploaded by: ${item.uploadedBy} | Uploaded: ${new Date(item.uploadDate).toLocaleString()}`;
     document.getElementById("ViewerPdf").src = item.pdfData;
+    const descriptionHtml = item.description ? `<p><strong>Description:</strong> ${escapeHtml(item.description)}</p>` : "";
+    const descriptionContainer = document.getElementById("ViewerDescription");
+    if (descriptionContainer) {
+        descriptionContainer.innerHTML = descriptionHtml;
+    }
 
     const commentsSection = document.getElementById("ViewerComments");
     const user = currentUserData?.username || "Guest";
@@ -574,12 +588,20 @@ function renderSheetMusicViewer(item) {
                 <input type="text" id="EditTitle" value="${escapeHtml(item.title)}">
             </div>
             <div>
+                <label for="EditSubtitle">Subtitle:</label>
+                <input type="text" id="EditSubtitle" value="${escapeHtml(item.subtitle || "")}">
+            </div>
+            <div>
                 <label for="EditComposer">Composer:</label>
                 <input type="text" id="EditComposer" value="${escapeHtml(item.composer)}">
             </div>
             <div>
                 <label for="EditGenre">Genre:</label>
                 <input type="text" id="EditGenre" value="${escapeHtml(item.genre || "")}">
+            </div>
+            <div>
+                <label for="EditDescription">Description / notes:</label>
+                <textarea id="EditDescription" rows="3">${escapeHtml(item.description || "")}</textarea>
             </div>
             <button type="button" onclick="saveSheetMusicChanges()">Save Changes</button>
         `;
@@ -599,8 +621,10 @@ function saveSheetMusicChanges() {
     }
 
     const title = document.getElementById("EditTitle").value.trim();
+    const subtitle = document.getElementById("EditSubtitle").value.trim();
     const composer = document.getElementById("EditComposer").value.trim();
     const genre = document.getElementById("EditGenre").value.trim();
+    const description = document.getElementById("EditDescription").value.trim();
 
     if (!title || !composer || !genre) {
         alert("Title, composer, and genre are required.");
@@ -619,8 +643,10 @@ function saveSheetMusicChanges() {
     }
 
     item.title = title;
+    item.subtitle = subtitle;
     item.composer = composer;
     item.genre = genre;
+    item.description = description;
     saveSheetMusicLibrary(items);
     renderSheetMusicViewer(item);
     renderCatalog();
