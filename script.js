@@ -206,12 +206,19 @@ function renderInbox() {
     markMessagesRead();
 }
 
-function showOtherUserProfile(username) {
+function showOtherUserProfile(username, fromCatalog = false) {
     username = decodeURIComponent(username);
-    const profileSection = document.getElementById("OtherUserProfile");
-    if (!profileSection) {
+    const targetId = fromCatalog ? "CatalogUserProfile" : "OtherUserProfile";
+    const target = document.getElementById(targetId);
+    if (!target) {
         return;
     }
+    renderUserProfilePanel(username, target, fromCatalog);
+    target.classList.remove("hidden-panel");
+    target.classList.add("active-panel");
+}
+
+function renderUserProfilePanel(username, container, isCatalog) {
     const user = findUser(username);
     if (!user) {
         alert("User not found.");
@@ -219,21 +226,32 @@ function showOtherUserProfile(username) {
     }
     const uploads = getSheetMusicLibrary().filter(item => item.uploadedBy === user.username);
     const publicUploads = uploads.length > 0 ? uploads.map(item => `<li>${escapeHtml(item.title)} (${escapeHtml(item.genre || "Unknown")})</li>`).join("") : "<li>No uploads yet.</li>";
-    profileSection.innerHTML = `
+    const panelTitle = isCatalog ? "Uploader profile" : `${escapeHtml(user.username)}'s profile`;
+    const containerId = encodeURIComponent(user.username);
+    container.innerHTML = `
         <div class="other-user-profile">
-            <h3>${escapeHtml(user.username)}'s profile</h3>
+            <h3>${panelTitle}</h3>
+            <p><strong>Username:</strong> ${escapeHtml(user.username)}</p>
             <p><strong>Last login:</strong> ${user.lastLogin ? new Date(user.lastLogin).toLocaleString() : "Never"}</p>
             <p><strong>Uploads:</strong> ${uploads.length}</p>
             <ul>${publicUploads}</ul>
             <div>
-                <label for="messageTo${encodeURIComponent(user.username)}">Send message to ${escapeHtml(user.username)}:</label>
-                <textarea id="messageTo${encodeURIComponent(user.username)}" rows="3" placeholder="Write a message..."></textarea>
-                <button type="button" onclick="sendUserMessage('${encodeURIComponent(user.username)}')">Send message</button>
+                <label for="messageTo${containerId}">Send message to ${escapeHtml(user.username)}:</label>
+                <textarea id="messageTo${containerId}" rows="3" placeholder="Write a message..."></textarea>
+                <button type="button" onclick="sendUserMessage('${containerId}')">Send message</button>
+                ${isCatalog ? `<button type="button" onclick="hideCatalogUserProfile()" style="margin-left:8px;">Close</button>` : ""}
             </div>
         </div>
     `;
-    profileSection.classList.remove("hidden-panel");
-    profileSection.classList.add("active-panel");
+}
+
+function hideCatalogUserProfile() {
+    const catalogProfile = document.getElementById("CatalogUserProfile");
+    if (catalogProfile) {
+        catalogProfile.classList.remove("active-panel");
+        catalogProfile.classList.add("hidden-panel");
+        catalogProfile.innerHTML = "";
+    }
 }
 
 function sendUserMessage(recipientUsername) {
@@ -669,7 +687,7 @@ function renderCatalog() {
             messageButton.type = "button";
             messageButton.style.marginLeft = "8px";
             messageButton.innerText = "Message uploader";
-            messageButton.onclick = () => showOtherUserProfile(encodeURIComponent(item.uploadedBy));
+            messageButton.onclick = () => showOtherUserProfile(encodeURIComponent(item.uploadedBy), true);
             actionsTd.appendChild(messageButton);
         }
 
@@ -814,7 +832,7 @@ function closeSheetMusicViewer() {
 function renderSheetMusicViewer(item) {
     document.getElementById("ViewerTitle").innerText = item.title;
     const subtitleText = item.subtitle ? ` — ${escapeHtml(item.subtitle)}` : "";
-    const uploaderButton = `<button type="button" class="uploader-link" onclick="showOtherUserProfile('${encodeURIComponent(item.uploadedBy)}')">${escapeHtml(item.uploadedBy)}</button>`;
+    const uploaderButton = `<button type="button" class="uploader-link" onclick="showOtherUserProfile('${encodeURIComponent(item.uploadedBy)}', true)">${escapeHtml(item.uploadedBy)}</button>`;
     document.getElementById("ViewerMeta").innerHTML = `${escapeHtml(item.composer)}${subtitleText} | Genre: ${escapeHtml(item.genre || "Unknown")} | Uploaded by: ${uploaderButton} | Uploaded: ${new Date(item.uploadDate).toLocaleString()}`;
     document.getElementById("ViewerPdf").src = item.pdfData;
     const descriptionHtml = item.description ? `<p><strong>Description:</strong> ${escapeHtml(item.description)}</p>` : "";
