@@ -22,7 +22,7 @@ function Home() {
         document.getElementById("LoginRegContent").style.display = "none";
         document.getElementById("DeveloperContent").style.display = "none";
         document.getElementById("ProfileContent").style.display = "none";
-        document.getElementById("HomeMessage").innerText = isUserLoggedIn ? `Welcome back, ${currentUserData.username}! Browse the catalog or upload new sheet music.` : "Browse the catalog, upload sheet music, and enjoy the score library.";
+        renderHome();
         isHomeShown = true;
         isCatalogShown = false;
         isAboutUSShown = false;
@@ -137,6 +137,18 @@ function renderProfile() {
     document.getElementById("profileCurrentPassword").value = "";
     document.getElementById("profileNewPassword").value = "";
     document.getElementById("profileConfirmNewPassword").value = "";
+    const stats = getProfileStats(currentUserData.username);
+    const statsElement = document.getElementById("ProfileStats");
+    if (statsElement) {
+        statsElement.innerHTML = `
+            <div class="profile-stats">
+                <p><strong>Uploads:</strong> ${stats.totalUploads}</p>
+                <p><strong>Comments:</strong> ${stats.totalComments}</p>
+                <p><strong>Ratings given:</strong> ${stats.totalRatings}</p>
+                <p><strong>Average rating given:</strong> ${stats.averageGiven}</p>
+            </div>
+        `;
+    }
 }
 
 function saveProfileChanges() {
@@ -180,6 +192,62 @@ function saveProfileChanges() {
     status.innerText = "Profile updated successfully.";
 }
 
+function getProfileStats(username) {
+    const items = getSheetMusicLibrary();
+    const uploads = items.filter(entry => entry.uploadedBy === username);
+    const comments = items.reduce((sum, entry) => {
+        return sum + (entry.comments?.filter(comment => comment.user === username).length || 0);
+    }, 0);
+    const ratings = items.reduce((sum, entry) => {
+        return sum + (entry.ratings?.filter(rating => rating.user === username).length || 0);
+    }, 0);
+    const averageRating = items.reduce((acc, entry) => {
+        const own = entry.ratings?.filter(rating => rating.user === username) || [];
+        return acc.concat(own);
+    }, []).reduce((sum, rating) => sum + rating.value, 0);
+    const ratingEntries = items.reduce((count, entry) => count + (entry.ratings?.filter(rating => rating.user === username).length || 0), 0);
+    return {
+        totalUploads: uploads.length,
+        totalComments: comments,
+        totalRatings: ratings,
+        averageGiven: ratingEntries > 0 ? (averageRating / ratingEntries).toFixed(1) : "N/A",
+        totalLibrary: items.length,
+        latestUploads: items.slice(-3).reverse(),
+    };
+}
+
+function renderHome() {
+    const message = isUserLoggedIn
+        ? `Welcome back, ${currentUserData.username}! Browse the catalog or upload new sheet music.`
+        : "Browse the catalog, upload sheet music, and enjoy the score library. Register to save your uploads and personalize your profile.";
+    document.getElementById("HomeMessage").innerText = message;
+    const highlights = document.getElementById("HomeHighlights");
+    const items = getSheetMusicLibrary();
+    if (!highlights) return;
+
+    if (isUserLoggedIn) {
+        const stats = getProfileStats(currentUserData.username);
+        highlights.innerHTML = `
+            <div class="home-summary">
+                <p><strong>Your current status:</strong> logged in as ${currentUserData.username}.</p>
+                <p><strong>Your uploads:</strong> ${stats.totalUploads} of ${stats.totalLibrary} available scores.</p>
+                <p><strong>Comments written:</strong> ${stats.totalComments}, ratings given: ${stats.totalRatings}.</p>
+            </div>
+        `;
+    } else {
+        const recent = items.slice(-3).reverse();
+        const listItems = recent.length
+            ? recent.map(entry => `<li>${escapeHtml(entry.title)} by ${escapeHtml(entry.composer)}</li>`).join("")
+            : "<li>No uploads yet. Be the first to share a score!</li>";
+        highlights.innerHTML = `
+            <div class="home-summary">
+                <p><strong>Recent sheet music:</strong></p>
+                <ul>${listItems}</ul>
+            </div>
+        `;
+    }
+}
+
 async function SiteLoaded() {
     ensureDeveloperAccount();
     loadUserSession();
@@ -194,6 +262,7 @@ async function SiteLoaded() {
     document.getElementById("LoginRegContent").style.display = "none";
     updateAuthNav();
     updateDevNav();
+    renderHome();
 }
 
 function loadUserSession() {
