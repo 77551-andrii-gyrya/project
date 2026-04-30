@@ -149,6 +149,150 @@ function renderProfile() {
             </div>
         `;
     }
+    renderCommunityUsers();
+    renderInbox();
+}
+
+function renderCommunityUsers() {
+    if (!isUserLoggedIn) {
+        return;
+    }
+    const communityList = document.getElementById("CommunityList");
+    if (!communityList) {
+        return;
+    }
+    const users = getSavedUsers().filter(user => user.username !== currentUserData.username);
+    if (users.length === 0) {
+        communityList.innerHTML = "<p>No other community members found yet.</p>";
+        return;
+    }
+    const rows = users.map(user => {
+        const uploads = getSheetMusicLibrary().filter(item => item.uploadedBy === user.username).length;
+        return `
+            <div class="community-user-card">
+                <strong>${escapeHtml(user.username)}</strong> <span>${user.banned ? "(banned)" : ""}</span>
+                <div>Last login: ${user.lastLogin ? new Date(user.lastLogin).toLocaleString() : "Never"}</div>
+                <div>Uploads: ${uploads}</div>
+                <button type="button" onclick="showOtherUserProfile('${encodeURIComponent(user.username)}')">View profile</button>
+            </div>
+        `;
+    }).join("");
+    communityList.innerHTML = rows;
+}
+
+function renderInbox() {
+    if (!isUserLoggedIn) {
+        return;
+    }
+    const inboxElement = document.getElementById("InboxList");
+    if (!inboxElement) {
+        return;
+    }
+    const messages = currentUserData.messages || [];
+    if (messages.length === 0) {
+        inboxElement.innerHTML = "<p>Your inbox is empty.</p>";
+        return;
+    }
+    const html = messages.slice().reverse().map(message => {
+        const readStatus = message.read ? "" : "<strong>(new)</strong> ";
+        return `
+            <div class="message-item">
+                <div>${readStatus}${escapeHtml(message.from)} wrote on ${new Date(message.date).toLocaleString()}:</div>
+                <div>${escapeHtml(message.text)}</div>
+            </div>
+        `;
+    }).join("");
+    inboxElement.innerHTML = html;
+    markMessagesRead();
+}
+
+function showOtherUserProfile(username) {
+    username = decodeURIComponent(username);
+    const profileSection = document.getElementById("OtherUserProfile");
+    if (!profileSection) {
+        return;
+    }
+    const user = findUser(username);
+    if (!user) {
+        alert("User not found.");
+        return;
+    }
+    const uploads = getSheetMusicLibrary().filter(item => item.uploadedBy === user.username);
+    const publicUploads = uploads.length > 0 ? uploads.map(item => `<li>${escapeHtml(item.title)} (${escapeHtml(item.genre || "Unknown")})</li>`).join("") : "<li>No uploads yet.</li>";
+    profileSection.innerHTML = `
+        <div class="other-user-profile">
+            <h3>${escapeHtml(user.username)}'s profile</h3>
+            <p><strong>Last login:</strong> ${user.lastLogin ? new Date(user.lastLogin).toLocaleString() : "Never"}</p>
+            <p><strong>Uploads:</strong> ${uploads.length}</p>
+            <ul>${publicUploads}</ul>
+            <div>
+                <label for="messageTo${encodeURIComponent(user.username)}">Send message to ${escapeHtml(user.username)}:</label>
+                <textarea id="messageTo${encodeURIComponent(user.username)}" rows="3" placeholder="Write a message..."></textarea>
+                <button type="button" onclick="sendUserMessage('${encodeURIComponent(user.username)}')">Send message</button>
+            </div>
+        </div>
+    `;
+    profileSection.classList.remove("hidden-panel");
+    profileSection.classList.add("active-panel");
+}
+
+function sendUserMessage(recipientUsername) {
+    recipientUsername = decodeURIComponent(recipientUsername);
+    if (!isUserLoggedIn) {
+        alert("Please log in to send messages.");
+        return;
+    }
+    if (!recipientUsername || recipientUsername === currentUserData.username) {
+        alert("Invalid recipient.");
+        return;
+    }
+    const textArea = document.getElementById(`messageTo${encodeURIComponent(recipientUsername)}`);
+    if (!textArea) {
+        return;
+    }
+    const messageText = textArea.value.trim();
+    if (!messageText) {
+        alert("Enter a message.");
+        return;
+    }
+    const recipient = findUser(recipientUsername);
+    if (!recipient) {
+        alert("Recipient not found.");
+        return;
+    }
+    recipient.messages = recipient.messages || [];
+    recipient.messages.push({
+        from: currentUserData.username,
+        to: recipient.username,
+        text: messageText,
+        date: new Date().toISOString(),
+        read: false,
+    });
+    recipient.notifications = recipient.notifications || [];
+    recipient.notifications.push({
+        text: `New message from ${currentUserData.username}`,
+        date: new Date().toISOString(),
+    });
+    saveUserCredentials(recipient);
+    textArea.value = "";
+    alert(`Message sent to ${recipient.username}.`);
+}
+
+function markMessagesRead() {
+    if (!currentUserData?.messages) {
+        return;
+    }
+    currentUserData.messages = currentUserData.messages.map(message => ({ ...message, read: true }));
+    saveUserCredentials(currentUserData);
+}
+
+function clearUserMessages() {
+    if (!isUserLoggedIn) {
+        return;
+    }
+    currentUserData.messages = [];
+    saveUserCredentials(currentUserData);
+    renderInbox();
 }
 
 function saveProfileChanges() {
@@ -916,6 +1060,7 @@ function ensureDeveloperAccount() {
             lastLogin: null,
             banned: false,
             notifications: [],
+            messages: [],
         });
     }
 }
@@ -1182,6 +1327,7 @@ async function submitReg() {
         lastLogin: new Date().toISOString(),
         banned: false,
         notifications: [],
+        messages: [],
     };
 
     saveUserCredentials(userData);
