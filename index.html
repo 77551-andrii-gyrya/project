@@ -41,8 +41,16 @@
                 <input type="text" id="sheetComposer" placeholder="Composer name">
             </div>
             <div>
+                <label for="sheetSubtitle">Subtitle:</label>
+                <input type="text" id="sheetSubtitle" placeholder="Optional subtitle">
+            </div>
+            <div>
                 <label for="sheetGenre">Genre:</label>
                 <input type="text" id="sheetGenre" placeholder="Genre (e.g. Classical, Jazz, Pop)">
+            </div>
+            <div>
+                <label for="sheetDescription">Description / notes:</label>
+                <textarea id="sheetDescription" rows="3" placeholder="Optional description or performance notes"></textarea>
             </div>
             <div>
                 <label for="sheetFile">PDF file:</label>
@@ -74,6 +82,7 @@
             <button type="button" onclick="closeSheetMusicViewer()">Back to Catalog</button>
             <h2 id="ViewerTitle"></h2>
             <p id="ViewerMeta"></p>
+            <div id="ViewerDescription"></div>
             <iframe id="ViewerPdf" title="Sheet music viewer"></iframe>
             <section id="ViewerComments"></section>
             <section id="ViewerRating"></section>
