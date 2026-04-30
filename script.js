@@ -137,6 +137,12 @@ function renderProfile() {
     document.getElementById("profileCurrentPassword").value = "";
     document.getElementById("profileNewPassword").value = "";
     document.getElementById("profileConfirmNewPassword").value = "";
+    const avatarPreview = document.getElementById("ProfileAvatarPreview");
+    const avatarSrc = currentUserData?.avatar || "Reference/profiledefault.png";
+    if (avatarPreview) {
+        avatarPreview.src = avatarSrc;
+    }
+    updateProfileNav();
     const stats = getProfileStats(currentUserData.username);
     const statsElement = document.getElementById("ProfileStats");
     if (statsElement) {
@@ -149,8 +155,52 @@ function renderProfile() {
             </div>
         `;
     }
+    document.getElementById("profileAvatarFile").value = "";
     renderCommunityUsers();
     renderInbox();
+}
+
+function previewProfileAvatar(event) {
+    const fileInput = event.target;
+    const preview = document.getElementById("ProfileAvatarPreview");
+    if (!fileInput.files || fileInput.files.length === 0 || !preview) {
+        return;
+    }
+    const file = fileInput.files[0];
+    if (!file.type.startsWith("image/")) {
+        document.getElementById("ProfileAvatarStatus").innerText = "Please select an image file.";
+        return;
+    }
+    const reader = new FileReader();
+    reader.onload = function () {
+        preview.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+}
+
+function saveProfileAvatar() {
+    const fileInput = document.getElementById("profileAvatarFile");
+    const status = document.getElementById("ProfileAvatarStatus");
+    if (!fileInput.files || fileInput.files.length === 0) {
+        status.innerText = "Choose an image before saving.";
+        return;
+    }
+    const file = fileInput.files[0];
+    if (!file.type.startsWith("image/")) {
+        status.innerText = "Only image files are allowed.";
+        return;
+    }
+    const reader = new FileReader();
+    reader.onload = function () {
+        const dataUrl = reader.result;
+        currentUserData.avatar = dataUrl;
+        saveUserCredentials(currentUserData);
+        saveSession();
+        updateProfileNav();
+        document.getElementById("ProfileAvatarPreview").src = dataUrl;
+        status.innerText = "Avatar updated successfully.";
+    };
+    reader.readAsDataURL(file);
 }
 
 function renderCommunityUsers() {
@@ -444,6 +494,7 @@ function loadUserSession() {
             currentUserData = sessionData?.userData || null;
             setProfileVisibility(true);
             isDeveloper = currentUserData?.username === DEVELOPER_USERNAME;
+            updateProfileNav();
         } else {
             isUserLoggedIn = false;
             currentUserData = null;
@@ -465,6 +516,28 @@ function setProfileVisibility(visible) {
         profileElement.style.display = "table-cell";
     } else {
         profileElement.style.display = "none";
+    }
+}
+
+function updateProfileNav() {
+    const profileImage = document.getElementById("profileImg");
+    const navName = document.getElementById("NavProfileName");
+    if (profileImage) {
+        profileImage.src = currentUserData?.avatar || "Reference/profiledefault.png";
+    }
+    if (navName) {
+        navName.innerText = currentUserData?.username || "Profile";
+    }
+}
+
+function resetProfileNav() {
+    const profileImage = document.getElementById("profileImg");
+    const navName = document.getElementById("NavProfileName");
+    if (profileImage) {
+        profileImage.src = "Reference/profiledefault.png";
+    }
+    if (navName) {
+        navName.innerText = "Profile";
     }
 }
 
@@ -1121,6 +1194,12 @@ function getSavedUser() {
 }
 
 function saveUserCredentials(userData) {
+    if (!userData.avatar) {
+        userData.avatar = "Reference/profiledefault.png";
+    }
+    if (!Array.isArray(userData.messages)) {
+        userData.messages = userData.messages || [];
+    }
     const users = getSavedUsers();
     const existingIndex = users.findIndex(user => user.username === userData.username);
     if (existingIndex >= 0) {
@@ -1271,11 +1350,12 @@ function clearSession() {
 
 function UserLoggedIn(userData) {
     isUserLoggedIn = true;
-    currentUserData = userData || currentUserData || getSavedUser() || { username: "Guest", ip: "unknown", lastLogin: new Date().toISOString() };
+    currentUserData = userData || currentUserData || getSavedUser() || { username: "Guest", ip: "unknown", lastLogin: new Date().toISOString(), avatar: "Reference/profiledefault.png" };
     isDeveloper = currentUserData?.username === DEVELOPER_USERNAME;
     setProfileVisibility(true);
     updateAuthNav();
     updateDevNav();
+    updateProfileNav();
     saveSession();
     Home();
 }
@@ -1286,6 +1366,7 @@ function UserLoggedOut() {
     setProfileVisibility(false);
     updateAuthNav();
     clearSession();
+    resetProfileNav();
     Home();
 }
 
@@ -1374,6 +1455,7 @@ async function submitReg() {
         banned: false,
         notifications: [],
         messages: [],
+        avatar: "Reference/profiledefault.png",
     };
 
     saveUserCredentials(userData);
