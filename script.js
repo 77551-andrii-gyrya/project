@@ -509,6 +509,42 @@ function addSheetMusic() {
     reader.readAsDataURL(file);
 }
 
+function toggleUploadSection() {
+    const panel = document.getElementById("CatalogUpload");
+    const button = document.getElementById("UploadPanelToggle");
+    if (!panel || !button) {
+        return;
+    }
+    const isOpen = panel.classList.contains("active-panel");
+    if (isOpen) {
+        panel.classList.remove("active-panel");
+        panel.classList.add("hidden-panel");
+        button.innerText = "Open Upload / Edit Panel";
+    } else {
+        panel.classList.remove("hidden-panel");
+        panel.classList.add("active-panel");
+        button.innerText = "Close Upload / Edit Panel";
+    }
+}
+
+function toggleViewerEditSection() {
+    const editButton = document.getElementById("ViewerEditToggle");
+    const editSection = document.getElementById("ViewerEdit");
+    if (!editButton || !editSection) {
+        return;
+    }
+    const isOpen = editSection.classList.contains("active-panel");
+    if (isOpen) {
+        editSection.classList.remove("active-panel");
+        editSection.classList.add("hidden-panel");
+        editButton.innerText = "Show edit panel";
+    } else {
+        editSection.classList.remove("hidden-panel");
+        editSection.classList.add("active-panel");
+        editButton.innerText = "Hide edit panel";
+    }
+}
+
 function showSheetMusicViewer(id) {
     const item = getSheetMusicLibrary().find(entry => entry.id === id);
     if (!item) {
@@ -580,7 +616,9 @@ function renderSheetMusicViewer(item) {
     ratingSection.innerHTML = ratingHtml;
 
     const editSection = document.getElementById("ViewerEdit");
+    const editButton = document.getElementById("ViewerEditToggle");
     if (isItemOwner(item)) {
+        editButton.style.display = "inline-block";
         editSection.innerHTML = `
             <h3>Edit your upload</h3>
             <div>
@@ -604,8 +642,12 @@ function renderSheetMusicViewer(item) {
                 <textarea id="EditDescription" rows="3">${escapeHtml(item.description || "")}</textarea>
             </div>
             <button type="button" onclick="saveSheetMusicChanges()">Save Changes</button>
+            <button type="button" onclick="deleteSheetMusic()">Delete Sheet</button>
         `;
+        editSection.classList.add("hidden-panel");
+        editButton.innerText = "Show edit panel";
     } else {
+        editButton.style.display = "none";
         editSection.innerHTML = "";
     }
 }
@@ -651,6 +693,32 @@ function saveSheetMusicChanges() {
     renderSheetMusicViewer(item);
     renderCatalog();
     alert("Your upload details have been updated.");
+}
+
+function deleteSheetMusic() {
+    if (!isUserLoggedIn || !currentSheetMusicId) {
+        alert("Please log in and select your sheet music to delete.");
+        return;
+    }
+    const items = getSheetMusicLibrary();
+    const item = items.find(entry => entry.id === currentSheetMusicId);
+    if (!item) {
+        alert("Sheet music not found.");
+        return;
+    }
+    if (!isItemOwner(item)) {
+        alert("Only the owner can delete this upload.");
+        return;
+    }
+    const confirmed = confirm("Delete this sheet music permanently?");
+    if (!confirmed) {
+        return;
+    }
+    const remaining = items.filter(entry => entry.id !== currentSheetMusicId);
+    saveSheetMusicLibrary(remaining);
+    currentSheetMusicId = null;
+    alert("Sheet music deleted.");
+    closeSheetMusicViewer();
 }
 
 function submitComment() {
