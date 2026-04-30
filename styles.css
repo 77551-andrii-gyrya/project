@@ -321,4 +321,125 @@ table th {
     #kontrolki td {
         margin-bottom: 10px;
     }
+
+    #HomeContent,
+    #CatalogContent,
+    #AboutUSContent,
+    #ContactContent,
+    #NotificationsContent,
+    #DeveloperContent,
+    #ProfileContent,
+    #LoginRegContent,
+    #SheetMusicViewer,
+    #LoginForm,
+    #RegisterForm {
+        padding: 16px;
+        margin: 12px auto;
+    }
+
+    section {
+        padding: 14px;
+    }
+
+    input[type="text"],
+    input[type="password"],
+    input[type="email"],
+    input[type="file"],
+    textarea,
+    button {
+        font-size: 0.95rem;
+    }
+
+    button[type="button"],
+    #UploadPanelToggle,
+    #ViewerEditToggle,
+    .uploader-link {
+        width: 100%;
+        box-sizing: border-box;
+        min-width: auto;
+    }
+
+    table th,
+    table td {
+        padding: 10px 8px;
+    }
+
+    #ViewerPdf {
+        min-height: 360px;
+    }
+
+    .profile-avatar-panel {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    #NavProfileName {
+        max-width: 100%;
+    }
+}
+
+@media (max-width: 600px) {
+    #kontrolki td section {
+        padding: 12px 10px;
+        font-size: 0.92rem;
+    }
+
+    #HomeContent,
+    #CatalogContent,
+    #AboutUSContent,
+    #ContactContent,
+    #NotificationsContent,
+    #DeveloperContent,
+    #ProfileContent,
+    #LoginRegContent,
+    #SheetMusicViewer {
+        padding: 14px;
+    }
+
+    section {
+        padding: 12px;
+    }
+
+    input[type="text"],
+    input[type="password"],
+    input[type="email"],
+    input[type="file"],
+    textarea,
+    button {
+        padding: 10px 12px;
+    }
+
+    .profile-avatar-panel {
+        gap: 12px;
+    }
+
+    .community-user-card,
+    .message-item,
+    .other-user-profile {
+        padding: 10px;
+    }
+}
+
+@media (max-width: 420px) {
+    #kontrolki td section {
+        padding: 10px 8px;
+    }
+
+    #profileImg {
+        width: 36px;
+        height: 36px;
+    }
+
+    #NavProfileName {
+        font-size: 0.78rem;
+    }
+
+    table th,
+    table td {
+        padding: 8px 6px;
+    }
+
+    #ViewerPdf {
+        min-height: 280px;
+    }
 }
