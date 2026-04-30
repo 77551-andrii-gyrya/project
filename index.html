@@ -16,8 +16,8 @@
                 <td id="Contact" onclick="Contact()"><section>Contact</section></td>
                 <td id="Notifications" onclick="ShowNotifications()"><section>Notifications</section></td>
                 <td id="LoginReg" onclick="Login()"><section>Login</section></td>
-                <td id="Logout" onclick="Logout()" style="display:none;"><section>Logout</section></td>
-                <td id="DevPanel" onclick="showDeveloperPanel()" style="display:none;"><section>Dev Panel</section></td>
+                <td id="Logout" onclick="Logout()"><section>Logout</section></td>
+                <td id="DevPanel" onclick="showDeveloperPanel()"><section>Dev Panel</section></td>
                 <td id="Profile" onclick="Profile()"><section><img src="Reference/profiledefault.png" alt="Profile" id="profileImg"></section></td>
             </tr>
         </table>
@@ -28,7 +28,7 @@
         <p id="HomeMessage">Browse the catalog, upload sheet music, and enjoy the score library.</p>
     </div>
 
-    <div id="CatalogContent" style="display:none;">
+    <div id="CatalogContent">
         <h1>Catalog</h1>
         <section id="CatalogUpload">
             <h2>Upload Sheet Music</h2>
@@ -70,24 +70,24 @@
             </div>
         </section>
         <section id="CatalogList"></section>
-        <section id="SheetMusicViewer" style="display:none;">
+        <section id="SheetMusicViewer">
             <button type="button" onclick="closeSheetMusicViewer()">Back to Catalog</button>
             <h2 id="ViewerTitle"></h2>
             <p id="ViewerMeta"></p>
-            <iframe id="ViewerPdf" style="width:100%; height:500px; border:1px solid #ccc;" title="Sheet music viewer"></iframe>
+            <iframe id="ViewerPdf" title="Sheet music viewer"></iframe>
             <section id="ViewerComments"></section>
             <section id="ViewerRating"></section>
             <section id="ViewerEdit"></section>
         </section>
     </div>
 
-    <div id="AboutUSContent" style="display:none;">
+    <div id="AboutUSContent">
         <h1>About Us</h1>
         <p>My Lubimy Czytać Nuty is a community library for sheet music lovers. Upload, browse, comment, and rate your favorite scores.</p>
         <p>Our mission is to help musicians find and share digital sheet music in a friendly, user-driven catalog.</p>
     </div>
 
-    <div id="ContactContent" style="display:none;">
+    <div id="ContactContent">
         <h1>Contact</h1>
         <p>If you have questions or want to share feedback, use the form below.</p>
         <div>
@@ -106,13 +106,13 @@
         <p id="ContactStatus"></p>
     </div>
 
-    <div id="NotificationsContent" style="display:none;">
+    <div id="NotificationsContent">
         <h1>Notifications</h1>
         <div id="NotificationList"></div>
         <button type="button" onclick="Home()">Back to Home</button>
     </div>
 
-    <div id="DeveloperContent" style="display:none;">
+    <div id="DeveloperContent">
         <h1>Developer Panel</h1>
         <p id="DevOutput">Developer mode inactive.</p>
         <div>
@@ -133,7 +133,7 @@
         <button type="button" onclick="Home()">Back to Home</button>
     </div>
 
-    <div id="ProfileContent" style="display:none;">
+    <div id="ProfileContent">
         <h1>My Profile</h1>
         <p id="ProfileStatus"></p>
         <div>
@@ -157,36 +157,27 @@
             <label for="profileConfirmNewPassword">Confirm new password:</label>
             <input type="password" id="profileConfirmNewPassword" placeholder="Repeat new password">
         </div>
-        <div>
-            <label for="profileEmail">Email:</label>
-            <input type="email" id="profileEmail" placeholder="user@email.com">
-        </div>
         <button type="button" onclick="saveProfileChanges()">Save Profile</button>
         <button type="button" onclick="Home()">Back to Home</button>
     </div>
 
-    <div id="LoginRegContent" style="display:none;">
+    <div id="LoginRegContent">
         <h1>Login / Register</h1>
         <div>
             <button id="loginBtn" onclick="showLoginForm()">Login</button>
             <button id="registerBtn" onclick="showRegisterForm()">Register</button>
         </div>
-        <div id="LoginForm" style="display:none;">
+        <div id="LoginForm">
             <form>
                 <label for="username">Username:</label>
                 <input type="text" id="username" name="username" required>
                 <label for="password">Password:</label>
                 <input type="password" id="password" name="password" required>
-                <label for="loginEmail">Email:</label>
-                <input type="email" id="loginEmail" name="loginEmail" placeholder="Enter your email" required>
-                <button type="button" onclick="requestLoginCode()">Send code</button>
-                <label for="authCode">Authenticator code:</label>
-                <input type="text" id="authCode" name="authCode" placeholder="Enter the code sent to your email">
                 <button type="button" onclick="submitLog()">Login</button>
                 <p id="LoginStatus"></p>
             </form>
         </div>
-        <div id="RegisterForm" style="display:none;">
+        <div id="RegisterForm">
             <form>
                 <label for="newUsername">Username:</label>
                 <input type="text" id="newUsername" name="newUsername" required>
@@ -194,8 +185,6 @@
                 <input type="password" id="newPassword" name="newPassword" required>
                 <label for="confirmPassword">Confirm Password:</label>
                 <input type="password" id="confirmPassword" name="confirmPassword" required>
-                <label for="newEmail">Email:</label>
-                <input type="email" id="newEmail" name="newEmail" required placeholder="your@email.com">
                 <button type="button" onclick="submitReg()">Register</button>
             </form>
         </div>
