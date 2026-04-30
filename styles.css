@@ -192,8 +192,24 @@ table th {
     background: #f7f9fc;
 }
 
-.home-summary ul {
+.home-summary ul,
+.other-user-profile ul {
     margin: 10px 0 0 18px;
+}
+
+.community-user-card,
+.message-item,
+.other-user-profile {
+    background: #ffffff;
+    border: 1px solid #dbe0e8;
+    border-radius: 10px;
+    padding: 12px;
+    margin-bottom: 12px;
+}
+
+.community-user-card button,
+.other-user-profile button {
+    margin-top: 10px;
 }
 
 .hidden-panel {
