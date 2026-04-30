@@ -217,12 +217,29 @@ table th {
 }
 
 #UploadPanelToggle,
-#ViewerEditToggle {
+#ViewerEditToggle,
+.uploader-link {
     display: inline-block;
     margin: 14px 0;
     padding: 10px 16px;
     background: #5c7cb3;
+    border: none;
     border-radius: 12px;
+    color: #fff;
+    cursor: pointer;
+}
+
+.uploader-link {
+    padding: 6px 10px;
+    font-size: 0.95rem;
+    background: transparent;
+    color: #4271b8;
+    text-decoration: underline;
+    border-radius: 6px;
+}
+
+.uploader-link:hover {
+    color: #1f4d8d;
 }
 
 #UploadPanelToggle:hover,
