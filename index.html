@@ -18,7 +18,7 @@
                 <td id="LoginReg" onclick="Login()"><section>Login</section></td>
                 <td id="Logout" onclick="Logout()"><section>Logout</section></td>
                 <td id="DevPanel" onclick="showDeveloperPanel()"><section>Dev Panel</section></td>
-                <td id="Profile" onclick="Profile()"><section><img src="Reference/profiledefault.png" alt="Profile" id="profileImg"></section></td>
+                <td id="Profile" onclick="Profile()"><section><img src="Reference/profiledefault.png" alt="Profile" id="profileImg"><div id="NavProfileName">Profile</div></section></td>
             </tr>
         </table>
     </section>
@@ -172,6 +172,19 @@
             <input type="password" id="profileConfirmNewPassword" placeholder="Repeat new password">
         </div>
         <button type="button" onclick="saveProfileChanges()">Save Profile</button>
+
+        <section id="ProfileAvatarEditor">
+            <h2>Edit Profile Image</h2>
+            <div class="profile-avatar-panel">
+                <img id="ProfileAvatarPreview" src="Reference/profiledefault.png" alt="Profile avatar preview">
+                <div>
+                    <label for="profileAvatarFile">Choose a new avatar:</label>
+                    <input type="file" id="profileAvatarFile" accept="image/*" onchange="previewProfileAvatar(event)">
+                    <button type="button" onclick="saveProfileAvatar()">Save Avatar</button>
+                    <p id="ProfileAvatarStatus"></p>
+                </div>
+            </div>
+        </section>
 
         <section id="CommunityUsers">
             <h2>Community Members</h2>
