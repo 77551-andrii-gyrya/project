@@ -30,7 +30,8 @@
 
     <div id="CatalogContent">
         <h1>Catalog</h1>
-        <section id="CatalogUpload">
+        <button type="button" id="UploadPanelToggle" onclick="toggleUploadSection()">Open Upload / Edit Panel</button>
+        <section id="CatalogUpload" class="hidden-panel">
             <h2>Upload Sheet Music</h2>
             <div>
                 <label for="sheetTitle">Title:</label>
@@ -86,7 +87,8 @@
             <iframe id="ViewerPdf" title="Sheet music viewer"></iframe>
             <section id="ViewerComments"></section>
             <section id="ViewerRating"></section>
-            <section id="ViewerEdit"></section>
+            <button type="button" id="ViewerEditToggle" class="hidden-panel" onclick="toggleViewerEditSection()">Show edit panel</button>
+            <section id="ViewerEdit" class="hidden-panel"></section>
         </section>
     </div>
 
