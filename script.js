@@ -477,37 +477,23 @@ async function SiteLoaded() {
     renderHome();
 }
 
-function loadUserSession() {
-    const savedSession = localStorage.getItem("sessionData");
-    if (!savedSession) {
-        isUserLoggedIn = false;
-        currentUserData = null;
-        setProfileVisibility(false);
-        isDeveloper = false;
-        return;
-    }
+async function loadUserSession() {
+  const { data: { session } } = await supabase.auth.getSession();
 
-    try {
-        const sessionData = JSON.parse(savedSession);
-        if (sessionData?.isUserLoggedIn) {
-            isUserLoggedIn = true;
-            currentUserData = sessionData?.userData || null;
-            setProfileVisibility(true);
-            isDeveloper = currentUserData?.username === DEVELOPER_USERNAME;
-            updateProfileNav();
-        } else {
-            isUserLoggedIn = false;
-            currentUserData = null;
-            setProfileVisibility(false);
-            isDeveloper = false;
-        }
-    } catch (error) {
-        console.warn("Failed to load user session:", error);
-        isUserLoggedIn = false;
-        currentUserData = null;
-        setProfileVisibility(false);
-        isDeveloper = false;
-    }
+  if (!session) {
+    UserLoggedOut();
+    return;
+  }
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("*")
+    .eq("id", session.user.id)
+    .single();
+
+  if (profile) {
+    UserLoggedIn(profile);
+  }
 }
 
 function setProfileVisibility(visible) {
@@ -643,28 +629,25 @@ function isItemOwner(item) {
     return isUserLoggedIn && currentUserData?.username && item.uploadedBy === currentUserData.username;
 }
 
-function getSheetMusicLibrary() {
-    const saved = localStorage.getItem("sheetMusicLibrary");
-    if (!saved) {
-        return [];
-    }
+async function getSheetMusicLibrary() {
+  const { data, error } = await supabase
+    .from("sheet_music")
+    .select("*")
+    .order("created_at", { ascending: false });
 
-    try {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-            return parsed;
-        }
-    } catch (error) {
-        console.warn("Failed to parse sheet music library:", error);
-    }
+  if (error) {
+    console.error(error);
     return [];
+  }
+  return data;
 }
 
 function saveSheetMusicLibrary(items) {
     localStorage.setItem("sheetMusicLibrary", JSON.stringify(items));
 }
 
-function renderCatalog() {
+async function renderCatalog() {
+    let items = await getSheetMusicLibrary();
     const catalogList = document.getElementById("CatalogList");
     const status = document.getElementById("UploadStatus");
     catalogList.style.display = "block";
@@ -672,7 +655,7 @@ function renderCatalog() {
     catalogList.innerHTML = "";
     status.innerText = "";
 
-    let items = getSheetMusicLibrary();
+    let items = await getSheetMusicLibrary();
     if (items.length === 0) {
         catalogList.innerHTML = "<p>No sheet music uploaded yet. Add the first PDF above.</p>";
         return;
@@ -771,73 +754,45 @@ function renderCatalog() {
     catalogList.appendChild(table);
 }
 
-function addSheetMusic() {
-    if (!isUserLoggedIn) {
-        alert("Please log in to upload sheet music.");
-        return;
-    }
+async function addSheetMusic() {
+  if (!isUserLoggedIn) {
+    alert("Please log in to upload sheet music.");
+    return;
+  }
 
-    const title = document.getElementById("sheetTitle").value.trim();
-    const composer = document.getElementById("sheetComposer").value.trim();
-    const fileInput = document.getElementById("sheetFile");
-    const status = document.getElementById("UploadStatus");
+  const file = document.getElementById("sheetFile").files[0];
+  const title = document.getElementById("sheetTitle").value.trim();
+  const composer = document.getElementById("sheetComposer").value.trim();
+  const genre = document.getElementById("sheetGenre").value.trim();
 
-    if (!title || !composer) {
-        status.innerText = "Enter title and composer.";
-        return;
-    }
-    if (!fileInput.files || fileInput.files.length === 0) {
-        status.innerText = "Please select a PDF file.";
-        return;
-    }
+  const filePath = `${currentUserData.id}/${Date.now()}.pdf`;
 
-    const subtitle = document.getElementById("sheetSubtitle").value.trim();
-    const genre = document.getElementById("sheetGenre").value.trim();
-    if (!genre) {
-        status.innerText = "Please add a genre.";
-        return;
-    }
-    const description = document.getElementById("sheetDescription").value.trim();
-    const file = fileInput.files[0];
-    if (file.type !== "application/pdf") {
-        status.innerText = "Only PDF files are supported.";
-        return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-        status.innerText = "PDF too large; max 5 MB.";
-        return;
-    }
+  const { error: uploadError } = await supabase.storage
+    .from("pdfs")
+    .upload(filePath, file);
 
-    const reader = new FileReader();
-    reader.onload = function () {
-        const dataURL = reader.result;
-        const items = getSheetMusicLibrary();
-        const newItem = {
-            id: Date.now().toString(),
-            title: title,
-            subtitle: subtitle,
-            composer: composer,
-            genre: genre,
-            description: description,
-            uploadedBy: currentUserData?.username || "Guest",
-            uploadDate: new Date().toISOString(),
-            pdfData: dataURL,
-            comments: [],
-            ratings: [],
-            banned: false,
-        };
-        items.push(newItem);
-        saveSheetMusicLibrary(items);
-        status.innerText = "Sheet music uploaded successfully.";
-        fileInput.value = "";
-        document.getElementById("sheetTitle").value = "";
-        document.getElementById("sheetComposer").value = "";
-        document.getElementById("sheetSubtitle").value = "";
-        document.getElementById("sheetGenre").value = "";
-        document.getElementById("sheetDescription").value = "";
-        renderCatalog();
-    };
-    reader.readAsDataURL(file);
+  if (uploadError) {
+    document.getElementById("UploadStatus").innerText = uploadError.message;
+    return;
+  }
+
+  const { error: dbError } = await supabase.from("sheet_music").insert({
+    title,
+    composer,
+    genre,
+    subtitle: document.getElementById("sheetSubtitle").value.trim(),
+    description: document.getElementById("sheetDescription").value.trim(),
+    uploaded_by: currentUserData.id,
+    pdf_path: filePath
+  });
+
+  if (dbError) {
+    document.getElementById("UploadStatus").innerText = dbError.message;
+    return;
+  }
+
+  document.getElementById("UploadStatus").innerText = "Sheet music uploaded successfully.";
+  await renderCatalog();
 }
 
 function toggleUploadSection() {
@@ -1396,73 +1351,56 @@ function showRegisterForm() {
 }
 
 async function submitLog() {
-    const username = document.getElementById("username").value.trim();
-    const password = document.getElementById("password").value;
-    if (!username || !password) {
-        alert("Please enter username and password.");
-        return;
-    }
+  const username = document.getElementById("username").value.trim();
+  const password = document.getElementById("password").value;
 
-    const savedUser = findUser(username);
-    if (!savedUser || savedUser.password !== password) {
-        alert("Username or password is incorrect.");
-        return;
-    }
+  // If you use email auth, map username → email or store email in profiles
+  const email = username + "@yourapp.local"; // or use real emails
 
-    if (savedUser.banned) {
-        alert("This account has been banned. Contact the developer.");
-        return;
-    }
+  const { data, error } = await supabase.auth.signInWithPassword({
+    email,
+    password
+  });
 
-    savedUser.ip = await retrieveIP();
-    savedUser.lastLogin = new Date().toISOString();
-    saveUserCredentials(savedUser);
+  if (error) {
+    alert("Login failed: " + error.message);
+    return;
+  }
 
-    alert("Logged in successfully!");
-    UserLoggedIn(savedUser);
-    loginFormHTML.style.display = "none";
-    registerFormHTML.style.display = "none";
-    setLoginStatus("");
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("*")
+    .eq("id", data.user.id)
+    .single();
+
+  if (profile?.banned) {
+    await supabase.auth.signOut();
+    alert("This account has been banned.");
+    return;
+  }
+
+  UserLoggedIn(profile);
 }
 
 async function submitReg() {
-    const newUsername = document.getElementById("newUsername").value.trim();
-    const newPassword = document.getElementById("newPassword").value;
-    const confirmPassword = document.getElementById("confirmPassword").value;
+  const username = document.getElementById("newUsername").value.trim();
+  const password = document.getElementById("newPassword").value;
+  const email = username + "@yourapp.local";
 
-    if (!newUsername || !newPassword || !confirmPassword) {
-        alert("Please complete all registration fields.");
-        return;
-    }
+  const { data, error } = await supabase.auth.signUp({ email, password });
 
-    const savedUser = findUser(newUsername);
-    if (savedUser) {
-        alert("Username already exists. Please choose a different username.");
-        return;
-    }
+  if (error) {
+    alert(error.message);
+    return;
+  }
 
-    if (newPassword !== confirmPassword) {
-        alert("Passwords do not match!");
-        return;
-    }
+  await supabase.from("profiles").insert({
+    id: data.user.id,
+    username,
+    avatar_url: "Reference/profiledefault.png"
+  });
 
-    const ip = await retrieveIP();
-    const userData = {
-        username: newUsername,
-        password: newPassword,
-        ip: ip,
-        lastLogin: new Date().toISOString(),
-        banned: false,
-        notifications: [],
-        messages: [],
-        avatar: "Reference/profiledefault.png",
-    };
-
-    saveUserCredentials(userData);
-    alert("Registration successful! You can now log in with your username and password.");
-    UserLoggedIn(userData);
-    loginFormHTML.style.display = "none";
-    registerFormHTML.style.display = "none";
+  UserLoggedIn({ username, id: data.user.id });
 }
 
 async function retrieveIP() {
@@ -1480,3 +1418,4 @@ async function retrieveIP() {
 }
 
 // after login/registration, site saves user data, ip and login status, so next time user opens the site, they are already logged in.
+const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
