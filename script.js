@@ -11,7 +11,23 @@ var currentSheetMusicId = null;
 const DEVELOPER_USERNAME = "Andrii_Gyrya";
 const DEVELOPER_PASSWORD = "devpass";
 
-const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+let supabaseClient = null;
+
+if (typeof SUPABASE_URL === "undefined" || typeof SUPABASE_ANON_KEY === "undefined" || !SUPABASE_ANON_KEY) {
+    console.error("Supabase config missing. Ensure config.js loads before script.js and is deployed to GitHub Pages.");
+} else {
+    supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+        auth: {
+            persistSession: true,
+            autoRefreshToken: true,
+        },
+        global: {
+            headers: {
+                apikey: SUPABASE_ANON_KEY,
+            },
+        },
+    });
+}
 
 function normalizeProfile(profile) {
     if (!profile) {
@@ -52,6 +68,30 @@ function getPdfPublicUrl(pdfPath) {
     }
     const { data } = supabaseClient.storage.from("pdfs").getPublicUrl(pdfPath);
     return data.publicUrl;
+}
+
+async function getPdfViewerUrl(pdfPath) {
+    if (!pdfPath || !supabaseClient) {
+        return "";
+    }
+
+    const { data, error } = await supabaseClient.storage
+        .from("pdfs")
+        .createSignedUrl(pdfPath, 3600);
+
+    if (!error && data?.signedUrl) {
+        return data.signedUrl;
+    }
+
+    return getPdfPublicUrl(pdfPath);
+}
+
+function requireSupabaseClient() {
+    if (!supabaseClient) {
+        alert("Supabase is not configured. Check config.js and reload the page.");
+        return false;
+    }
+    return true;
 }
 
 function isItemOwner(item) {
@@ -530,6 +570,11 @@ async function SiteLoaded() {
 }
 
 async function loadUserSession() {
+  if (!supabaseClient) {
+    UserLoggedOut();
+    return;
+  }
+
   const { data: { session } } = await supabaseClient.auth.getSession();
 
   if (!session) {
@@ -678,6 +723,9 @@ function clearCatalogFilters() {
 }
 
 async function getSheetMusicLibrary() {
+  if (!supabaseClient) {
+    return [];
+  }
   const { data, error } = await supabaseClient
     .from("sheet_music")
     .select(`
@@ -801,6 +849,9 @@ async function renderCatalog() {
 }
 
 async function addSheetMusic() {
+  if (!requireSupabaseClient()) {
+    return;
+  }
   if (!isUserLoggedIn) {
     alert("Please log in to upload sheet music.");
     return;
@@ -924,7 +975,7 @@ async function showSheetMusicViewer(id) {
     document.getElementById("NotificationsContent").style.display = "none";
     document.getElementById("DeveloperContent").style.display = "none";
     document.getElementById("LoginRegContent").style.display = "none";
-    renderSheetMusicViewer(item);
+    await renderSheetMusicViewer(item);
 }
 
 function closeSheetMusicViewer() {
@@ -934,12 +985,12 @@ function closeSheetMusicViewer() {
     void renderCatalog();
 }
 
-function renderSheetMusicViewer(item) {
+async function renderSheetMusicViewer(item) {
     document.getElementById("ViewerTitle").innerText = item.title;
     const subtitleText = item.subtitle ? ` — ${escapeHtml(item.subtitle)}` : "";
     const uploaderButton = `<button type="button" class="uploader-link" onclick="showOtherUserProfile('${encodeURIComponent(item.uploadedBy)}', true)">${escapeHtml(item.uploadedBy)}</button>`;
     document.getElementById("ViewerMeta").innerHTML = `${escapeHtml(item.composer)}${subtitleText} | Genre: ${escapeHtml(item.genre || "Unknown")} | Uploaded by: ${uploaderButton} | Uploaded: ${new Date(item.uploadDate).toLocaleString()}`;
-    document.getElementById("ViewerPdf").src = getPdfPublicUrl(item.pdfPath);
+    document.getElementById("ViewerPdf").src = await getPdfViewerUrl(item.pdfPath);
     const descriptionHtml = item.description ? `<p><strong>Description:</strong> ${escapeHtml(item.description)}</p>` : "";
     const descriptionContainer = document.getElementById("ViewerDescription");
     if (descriptionContainer) {
@@ -1062,7 +1113,7 @@ async function saveSheetMusicChanges() {
     }
 
     const updatedItem = { ...item, title, subtitle, composer, genre, description };
-    renderSheetMusicViewer(updatedItem);
+    await renderSheetMusicViewer(updatedItem);
     await renderCatalog();
     alert("Your upload details have been updated.");
 }
@@ -1139,7 +1190,7 @@ async function submitComment() {
         return;
     }
 
-    renderSheetMusicViewer({ ...item, comments });
+    await renderSheetMusicViewer({ ...item, comments });
 }
 
 async function submitRating() {
@@ -1181,7 +1232,7 @@ async function submitRating() {
         return;
     }
 
-    renderSheetMusicViewer({ ...item, ratings });
+    await renderSheetMusicViewer({ ...item, ratings });
 }
 
 function submitContact() {
@@ -1433,6 +1484,9 @@ function showRegisterForm() {
 }
 
 async function submitLog() {
+  if (!requireSupabaseClient()) {
+    return;
+  }
   const username = document.getElementById("username").value.trim();
   const password = document.getElementById("password").value;
 
@@ -1474,6 +1528,9 @@ async function submitLog() {
 }
 
 async function submitReg() {
+  if (!requireSupabaseClient()) {
+    return;
+  }
   const username = document.getElementById("newUsername").value.trim();
   const password = document.getElementById("newPassword").value;
   const email = username + "@yourapp.local";
