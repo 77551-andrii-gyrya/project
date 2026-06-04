@@ -103,6 +103,10 @@ function setAuthSubmitDisabled(disabled) {
     if (registerSubmit) registerSubmit.disabled = disabled;
 }
 
+function isValidEmail(email) {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
 function isItemOwner(item) {
     return isUserLoggedIn && currentUserData?.id && item.uploadedById === currentUserData.id;
 }
@@ -478,7 +482,7 @@ async function saveProfileChanges() {
         return;
     }
 
-    const email = `${currentUserData.username}@yourapp.local`;
+    const email = currentUserData.email || `${currentUserData.username}@yourapp.local`;
     const { error: verifyError } = await supabaseClient.auth.signInWithPassword({
         email,
         password: currentPassword,
@@ -897,14 +901,27 @@ async function addSheetMusic() {
     return;
   }
 
-  const filePath = `${currentUserData.id}/${Date.now()}.pdf`;
+  const sanitizedFileName = file.name.replace(/[^a-zA-Z0-9.\-_]/g, "_");
+  const filePath = `${currentUserData.id}/${Date.now()}-${sanitizedFileName}`;
 
-  const { error: uploadError } = await supabaseClient.storage
-    .from("pdfs")
-    .upload(filePath, file);
+  let uploadError;
+  try {
+    const { error } = await supabaseClient.storage
+      .from("pdfs")
+      .upload(filePath, file, { cacheControl: "3600", upsert: false });
+    uploadError = error;
+  } catch (error) {
+    console.error("Supabase storage upload exception:", error);
+    document.getElementById("UploadStatus").innerText = "Upload failed: unable to send file to storage. Check your network and bucket configuration.";
+    return;
+  }
 
   if (uploadError) {
-    document.getElementById("UploadStatus").innerText = uploadError.message;
+    console.error("Supabase storage upload error:", uploadError);
+    const statusText = uploadError.status === 400
+      ? "Upload failed: invalid storage request. Check bucket configuration and file name."
+      : uploadError.message || "Upload failed.";
+    document.getElementById("UploadStatus").innerText = statusText;
     return;
   }
 
@@ -1509,6 +1526,10 @@ async function submitLog() {
             alert("Enter your email.");
             return;
         }
+        if (!isValidEmail(loginEmail)) {
+            alert("Enter a valid email address.");
+            return;
+        }
         const email = loginEmail;
 
     const { data, error } = await supabaseClient.auth.signInWithPassword({
@@ -1580,6 +1601,12 @@ async function submitReg() {
         const registerEmail = (document.getElementById("registerEmail")?.value || "").trim();
         if (!registerEmail) {
             alert("Enter your email.");
+            setAuthSubmitDisabled(false);
+            return;
+        }
+        if (!isValidEmail(registerEmail)) {
+            alert("Enter a valid email address.");
+            setAuthSubmitDisabled(false);
             return;
         }
         const email = registerEmail;
