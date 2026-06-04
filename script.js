@@ -12,6 +12,7 @@ const DEVELOPER_USERNAME = "Andrii_Gyrya";
 const DEVELOPER_PASSWORD = "devpass";
 
 let supabaseClient = null;
+let authCooldownUntil = 0;
 
 if (typeof SUPABASE_URL === "undefined" || typeof SUPABASE_ANON_KEY === "undefined" || !SUPABASE_ANON_KEY) {
     console.error("Supabase config missing. Ensure config.js loads before script.js and is deployed to GitHub Pages.");
@@ -1547,8 +1548,22 @@ async function submitReg() {
   const password = document.getElementById("newPassword").value;
   const confirmPassword = document.getElementById("confirmPassword").value;
 
+  if (!username) {
+    alert("Enter a username.");
+    return;
+  }
+  if (!password) {
+    alert("Enter a password.");
+    return;
+  }
   if (password !== confirmPassword) {
     alert("Passwords do not match.");
+    return;
+  }
+
+  if (Date.now() < authCooldownUntil) {
+    const secondsLeft = Math.ceil((authCooldownUntil - Date.now()) / 1000);
+    alert(`Too many signup attempts. Please wait ${secondsLeft} seconds and try again.`);
     return;
   }
 
@@ -1560,7 +1575,8 @@ async function submitReg() {
 
     if (error) {
       if (error.status === 429) {
-        alert("Too many signup requests. Please wait a few minutes and try again.");
+        authCooldownUntil = Date.now() + 30000;
+        alert("Too many signup requests. Please wait 30 seconds and try again.");
       } else {
         alert(error.message);
       }
