@@ -1,7 +1,7 @@
-var isHomeShown = true;
 const SUPABASE_URL = "https://vnsojkarmachsplwvqar.supabase.co";
 // Use the "anon public" JWT from Supabase → Project Settings → API if requests fail.
 const SUPABASE_ANON_KEY = "sb_publishable_qJ-Vkgv6VQzaBuD8bGbmjw_cWMaMpRw";
+var isHomeShown = true;
 var isCatalogShown = false;
 var isAboutUSShown = false;
 var isContactShown = false;
@@ -80,15 +80,40 @@ async function getPdfViewerUrl(pdfPath) {
         return "";
     }
 
-    const { data, error } = await supabaseClient.storage
-        .from("pdfs")
-        .createSignedUrl(pdfPath, 3600);
+    try {
+        const { data, error } = await supabaseClient.storage
+            .from("pdfs")
+            .createSignedUrl(pdfPath, 3600);
 
-    if (!error && data?.signedUrl) {
-        return data.signedUrl;
+        if (!error && data?.signedUrl) {
+            // try a quick HEAD request to detect missing objects (may be blocked by CORS; ignore failures)
+            try {
+                const res = await fetch(data.signedUrl, { method: "HEAD" });
+                if (res.ok) {
+                    return data.signedUrl;
+                }
+                console.warn("Signed URL returned non-OK status", res.status, "for", pdfPath);
+            } catch (headErr) {
+                // HEAD may be blocked by CORS; still return the signed URL and let the browser handle it
+                console.warn("HEAD check failed for signed url (CORS or network):", headErr);
+                return data.signedUrl;
+            }
+        }
+    } catch (err) {
+        console.error("createSignedUrl error:", err);
     }
 
-    return getPdfPublicUrl(pdfPath);
+    // fallback to public url
+    try {
+        const { data } = supabaseClient.storage.from("pdfs").getPublicUrl(pdfPath);
+        if (data?.publicUrl) {
+            return data.publicUrl;
+        }
+    } catch (err) {
+        console.error("getPublicUrl error:", err);
+    }
+
+    return "";
 }
 
 function requireSupabaseClient() {
@@ -1021,7 +1046,19 @@ async function renderSheetMusicViewer(item) {
     const subtitleText = item.subtitle ? ` — ${escapeHtml(item.subtitle)}` : "";
     const uploaderButton = `<button type="button" class="uploader-link" onclick="showOtherUserProfile('${encodeURIComponent(item.uploadedBy)}', true)">${escapeHtml(item.uploadedBy)}</button>`;
     document.getElementById("ViewerMeta").innerHTML = `${escapeHtml(item.composer)}${subtitleText} | Genre: ${escapeHtml(item.genre || "Unknown")} | Uploaded by: ${uploaderButton} | Uploaded: ${new Date(item.uploadDate).toLocaleString()}`;
-    document.getElementById("ViewerPdf").src = await getPdfViewerUrl(item.pdfPath);
+    const viewerUrl = await getPdfViewerUrl(item.pdfPath);
+    const viewerEl = document.getElementById("ViewerPdf");
+    if (viewerUrl) {
+        viewerEl.src = viewerUrl;
+    } else {
+        viewerEl.src = "";
+        const missingMsg = `<p style="color:red;"><strong>PDF not available (404). The file may be missing or access is restricted.</strong></p>`;
+        if (descriptionContainer) {
+            descriptionContainer.innerHTML = descriptionHtml + missingMsg;
+        } else {
+            document.getElementById("ViewerDescription").innerHTML = missingMsg;
+        }
+    }
     const descriptionHtml = item.description ? `<p><strong>Description:</strong> ${escapeHtml(item.description)}</p>` : "";
     const descriptionContainer = document.getElementById("ViewerDescription");
     if (descriptionContainer) {
