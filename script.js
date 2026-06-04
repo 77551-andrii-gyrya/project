@@ -1,6 +1,7 @@
 const SUPABASE_URL = "https://vnsojkarmachsplwvqar.supabase.co";
 // Use the "anon public" JWT from Supabase → Project Settings → API if requests fail.
 const SUPABASE_ANON_KEY = "sb_publishable_qJ-Vkgv6VQzaBuD8bGbmjw_cWMaMpRw";
+const STORAGE_BUCKET = "pdfs";
 var isHomeShown = true;
 var isCatalogShown = false;
 var isAboutUSShown = false;
@@ -71,7 +72,7 @@ function getPdfPublicUrl(pdfPath) {
     if (!pdfPath) {
         return "";
     }
-    const { data } = supabaseClient.storage.from("pdfs").getPublicUrl(pdfPath);
+    const { data } = supabaseClient.storage.from(STORAGE_BUCKET).getPublicUrl(pdfPath);
     return data.publicUrl;
 }
 
@@ -82,7 +83,7 @@ async function getPdfViewerUrl(pdfPath) {
 
     try {
         const { data, error } = await supabaseClient.storage
-            .from("pdfs")
+            .from(STORAGE_BUCKET)
             .createSignedUrl(pdfPath, 3600);
 
         if (!error && data?.signedUrl) {
@@ -935,7 +936,7 @@ async function addSheetMusic() {
   let uploadError;
   try {
     const { error } = await supabaseClient.storage
-      .from("pdfs")
+      .from(STORAGE_BUCKET)
       .upload(filePath, file, { cacheControl: "3600", upsert: false });
     uploadError = error;
   } catch (error) {
@@ -947,7 +948,9 @@ async function addSheetMusic() {
   if (uploadError) {
     console.error("Supabase storage upload error:", uploadError);
     const statusText = uploadError.status === 400
-      ? "Upload failed: invalid storage request. Check bucket configuration and file name."
+      ? uploadError.message && uploadError.message.includes("Bucket not found")
+        ? `Upload failed: storage bucket '${STORAGE_BUCKET}' was not found. Create this bucket in Supabase or update STORAGE_BUCKET.`
+        : "Upload failed: invalid storage request. Check bucket configuration and file name."
       : uploadError.message || "Upload failed.";
     document.getElementById("UploadStatus").innerText = statusText;
     return;
