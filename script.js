@@ -37,6 +37,7 @@ function normalizeProfile(profile) {
     return {
         id: profile.id,
         username: profile.username,
+        email: profile.email || null,
         avatar: profile.avatar || profile.avatar_url || "Reference/profiledefault.png",
         lastLogin: profile.lastLogin || profile.last_login || null,
         ip: profile.ip || "unknown",
@@ -221,11 +222,13 @@ function Profile() {
 
 async function renderProfile() {
     const profileUsername = document.getElementById("ProfileUsername");
+    const profileEmail = document.getElementById("ProfileEmail");
     const profileIP = document.getElementById("ProfileIP");
     const profileLastLogin = document.getElementById("ProfileLastLogin");
     const profileStatus = document.getElementById("ProfileStatus");
 
     profileUsername.innerText = currentUserData?.username || "Unknown";
+    profileEmail.innerText = currentUserData?.email || "Not set";
     profileIP.innerText = currentUserData?.ip || "Unknown";
     profileLastLogin.innerText = currentUserData?.lastLogin ? new Date(currentUserData.lastLogin).toLocaleString() : "Never";
     document.getElementById("ProfileStatus").innerText = "Update your password below.";
@@ -1306,6 +1309,7 @@ async function saveUserCredentials(userData) {
             banned: normalized.banned,
             last_login: normalized.lastLogin,
             ip: normalized.ip,
+            email: normalized.email,
         })
         .eq("id", normalized.id);
 
@@ -1497,11 +1501,15 @@ async function submitLog() {
   }
   setAuthSubmitDisabled(true);
   try {
-    const username = document.getElementById("username").value.trim();
-    const password = document.getElementById("password").value;
+        const username = document.getElementById("username").value.trim();
+        const password = document.getElementById("password").value;
 
-    // If you use email auth, map username → email or store email in profiles
-    const email = username + "@yourapp.local"; // or use real emails
+        const loginEmail = (document.getElementById("loginEmail")?.value || "").trim();
+        if (!loginEmail) {
+            alert("Enter your email.");
+            return;
+        }
+        const email = loginEmail;
 
     const { data, error } = await supabaseClient.auth.signInWithPassword({
       email,
@@ -1567,11 +1575,16 @@ async function submitReg() {
     return;
   }
 
-  setAuthSubmitDisabled(true);
-  try {
-    const email = username + "@yourapp.local";
+    setAuthSubmitDisabled(true);
+    try {
+        const registerEmail = (document.getElementById("registerEmail")?.value || "").trim();
+        if (!registerEmail) {
+            alert("Enter your email.");
+            return;
+        }
+        const email = registerEmail;
 
-    const { data, error } = await supabaseClient.auth.signUp({ email, password });
+        const { data, error } = await supabaseClient.auth.signUp({ email, password });
 
     if (error) {
       if (error.status === 429) {
@@ -1586,10 +1599,11 @@ async function submitReg() {
     await supabaseClient.from("profiles").insert({
       id: data.user.id,
       username,
+      email,
       avatar_url: "Reference/profiledefault.png"
     });
 
-    UserLoggedIn(normalizeProfile({ username, id: data.user.id, avatar_url: "Reference/profiledefault.png" }));
+    UserLoggedIn(normalizeProfile({ username, id: data.user.id, email, avatar_url: "Reference/profiledefault.png" }));
     loginFormHTML.style.display = "none";
     registerFormHTML.style.display = "none";
   } finally {
