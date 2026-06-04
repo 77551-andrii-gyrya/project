@@ -213,7 +213,7 @@
                 <input type="text" id="username" name="username" required>
                 <label for="password">Password:</label>
                 <input type="password" id="password" name="password" required>
-                <button type="button" onclick="submitLog()">Login</button>
+                <button id="loginSubmitBtn" type="button" onclick="submitLog()">Login</button>
                 <p id="LoginStatus"></p>
             </form>
         </div>
@@ -225,12 +225,12 @@
                 <input type="password" id="newPassword" name="newPassword" required>
                 <label for="confirmPassword">Confirm Password:</label>
                 <input type="password" id="confirmPassword" name="confirmPassword" required>
-                <button type="button" onclick="submitReg()">Register</button>
+                <button id="registerSubmitBtn" type="button" onclick="submitReg()">Register</button>
             </form>
         </div>
     </div>
 </body>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
 <script src="script.js"></script>
 </html>
