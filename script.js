@@ -11,6 +11,53 @@ var currentSheetMusicId = null;
 const DEVELOPER_USERNAME = "Andrii_Gyrya";
 const DEVELOPER_PASSWORD = "devpass";
 
+const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+function normalizeProfile(profile) {
+    if (!profile) {
+        return null;
+    }
+    return {
+        id: profile.id,
+        username: profile.username,
+        avatar: profile.avatar || profile.avatar_url || "Reference/profiledefault.png",
+        lastLogin: profile.lastLogin || profile.last_login || null,
+        ip: profile.ip || "unknown",
+        banned: !!profile.banned,
+        messages: profile.messages || [],
+        notifications: profile.notifications || [],
+    };
+}
+
+function normalizeSheetMusicItem(row) {
+    return {
+        id: row.id,
+        title: row.title,
+        subtitle: row.subtitle || "",
+        composer: row.composer,
+        genre: row.genre || "Unknown",
+        description: row.description || "",
+        uploadedBy: row.profiles?.username || row.uploaded_by_username || "Unknown",
+        uploadedById: row.uploaded_by,
+        uploadDate: row.created_at,
+        pdfPath: row.pdf_path,
+        comments: row.comments || [],
+        ratings: row.ratings || [],
+    };
+}
+
+function getPdfPublicUrl(pdfPath) {
+    if (!pdfPath) {
+        return "";
+    }
+    const { data } = supabase.storage.from("pdfs").getPublicUrl(pdfPath);
+    return data.publicUrl;
+}
+
+function isItemOwner(item) {
+    return isUserLoggedIn && currentUserData?.id && item.uploadedById === currentUserData.id;
+}
+
 function Home() {
     if (!isHomeShown) {
         document.getElementById("HomeContent").style.display = "block";
@@ -22,7 +69,7 @@ function Home() {
         document.getElementById("LoginRegContent").style.display = "none";
         document.getElementById("DeveloperContent").style.display = "none";
         document.getElementById("ProfileContent").style.display = "none";
-        renderHome();
+        void renderHome();
         isHomeShown = true;
         isCatalogShown = false;
         isAboutUSShown = false;
@@ -47,7 +94,7 @@ function Catalog() {
     isAboutUSShown = false;
     isContactShown = false;
     isLoginShown = false;
-    renderCatalog();
+    void renderCatalog();
 }
 
 function AboutUS() {
@@ -121,10 +168,10 @@ function Profile() {
     document.getElementById("DeveloperContent").style.display = "none";
     document.getElementById("LoginRegContent").style.display = "none";
     document.getElementById("ProfileContent").style.display = "block";
-    renderProfile();
+    void renderProfile();
 }
 
-function renderProfile() {
+async function renderProfile() {
     const profileUsername = document.getElementById("ProfileUsername");
     const profileIP = document.getElementById("ProfileIP");
     const profileLastLogin = document.getElementById("ProfileLastLogin");
@@ -143,7 +190,7 @@ function renderProfile() {
         avatarPreview.src = avatarSrc;
     }
     updateProfileNav();
-    const stats = getProfileStats(currentUserData.username);
+    const stats = await getProfileStats(currentUserData.username);
     const statsElement = document.getElementById("ProfileStats");
     if (statsElement) {
         statsElement.innerHTML = `
@@ -156,7 +203,7 @@ function renderProfile() {
         `;
     }
     document.getElementById("profileAvatarFile").value = "";
-    renderCommunityUsers();
+    await renderCommunityUsers();
     renderInbox();
 }
 
@@ -194,8 +241,7 @@ function saveProfileAvatar() {
     reader.onload = function () {
         const dataUrl = reader.result;
         currentUserData.avatar = dataUrl;
-        saveUserCredentials(currentUserData);
-        saveSession();
+        void saveUserCredentials(currentUserData);
         updateProfileNav();
         document.getElementById("ProfileAvatarPreview").src = dataUrl;
         status.innerText = "Avatar updated successfully.";
@@ -203,7 +249,7 @@ function saveProfileAvatar() {
     reader.readAsDataURL(file);
 }
 
-function renderCommunityUsers() {
+async function renderCommunityUsers() {
     if (!isUserLoggedIn) {
         return;
     }
@@ -211,13 +257,14 @@ function renderCommunityUsers() {
     if (!communityList) {
         return;
     }
-    const users = getSavedUsers().filter(user => user.username !== currentUserData.username);
+    const users = (await getSavedUsers()).filter(user => user.username !== currentUserData.username);
     if (users.length === 0) {
         communityList.innerHTML = "<p>No other community members found yet.</p>";
         return;
     }
+    const items = await getSheetMusicLibrary();
     const rows = users.map(user => {
-        const uploads = getSheetMusicLibrary().filter(item => item.uploadedBy === user.username).length;
+        const uploads = items.filter(item => item.uploadedBy === user.username).length;
         return `
             <div class="community-user-card">
                 <strong>${escapeHtml(user.username)}</strong> <span>${user.banned ? "(banned)" : ""}</span>
@@ -263,18 +310,19 @@ function showOtherUserProfile(username, fromCatalog = false) {
     if (!target) {
         return;
     }
-    renderUserProfilePanel(username, target, fromCatalog);
+    void renderUserProfilePanel(username, target, fromCatalog);
     target.classList.remove("hidden-panel");
     target.classList.add("active-panel");
 }
 
-function renderUserProfilePanel(username, container, isCatalog) {
-    const user = findUser(username);
+async function renderUserProfilePanel(username, container, isCatalog) {
+    const user = await findUser(username);
     if (!user) {
         alert("User not found.");
         return;
     }
-    const uploads = getSheetMusicLibrary().filter(item => item.uploadedBy === user.username);
+    const items = await getSheetMusicLibrary();
+    const uploads = items.filter(item => item.uploadedBy === user.username);
     const publicUploads = uploads.length > 0 ? uploads.map(item => `<li>${escapeHtml(item.title)} (${escapeHtml(item.genre || "Unknown")})</li>`).join("") : "<li>No uploads yet.</li>";
     const panelTitle = isCatalog ? "Uploader profile" : `${escapeHtml(user.username)}'s profile`;
     const containerId = encodeURIComponent(user.username);
@@ -304,7 +352,7 @@ function hideCatalogUserProfile() {
     }
 }
 
-function sendUserMessage(recipientUsername) {
+async function sendUserMessage(recipientUsername) {
     recipientUsername = decodeURIComponent(recipientUsername);
     if (!isUserLoggedIn) {
         alert("Please log in to send messages.");
@@ -323,7 +371,7 @@ function sendUserMessage(recipientUsername) {
         alert("Enter a message.");
         return;
     }
-    const recipient = findUser(recipientUsername);
+    const recipient = await findUser(recipientUsername);
     if (!recipient) {
         alert("Recipient not found.");
         return;
@@ -341,29 +389,29 @@ function sendUserMessage(recipientUsername) {
         text: `New message from ${currentUserData.username}`,
         date: new Date().toISOString(),
     });
-    saveUserCredentials(recipient);
+    await saveUserCredentials(recipient);
     textArea.value = "";
     alert(`Message sent to ${recipient.username}.`);
 }
 
-function markMessagesRead() {
+async function markMessagesRead() {
     if (!currentUserData?.messages) {
         return;
     }
     currentUserData.messages = currentUserData.messages.map(message => ({ ...message, read: true }));
-    saveUserCredentials(currentUserData);
+    await saveUserCredentials(currentUserData);
 }
 
-function clearUserMessages() {
+async function clearUserMessages() {
     if (!isUserLoggedIn) {
         return;
     }
     currentUserData.messages = [];
-    saveUserCredentials(currentUserData);
+    await saveUserCredentials(currentUserData);
     renderInbox();
 }
 
-function saveProfileChanges() {
+async function saveProfileChanges() {
     if (!isUserLoggedIn) {
         alert("Please log in to edit your profile.");
         return;
@@ -379,8 +427,12 @@ function saveProfileChanges() {
         return;
     }
 
-    const savedUser = findUser(currentUserData.username);
-    if (!savedUser || savedUser.password !== currentPassword) {
+    const email = `${currentUserData.username}@yourapp.local`;
+    const { error: verifyError } = await supabase.auth.signInWithPassword({
+        email,
+        password: currentPassword,
+    });
+    if (verifyError) {
         status.innerText = "Current password is incorrect.";
         return;
     }
@@ -394,18 +446,19 @@ function saveProfileChanges() {
             status.innerText = "New password must be at least 4 characters.";
             return;
         }
-        savedUser.password = newPassword;
+        const { error: passwordError } = await supabase.auth.updateUser({ password: newPassword });
+        if (passwordError) {
+            status.innerText = passwordError.message;
+            return;
+        }
     }
 
-    saveUserCredentials(savedUser);
-    currentUserData = savedUser;
-    saveSession();
-    renderProfile();
+    await renderProfile();
     status.innerText = "Profile updated successfully.";
 }
 
-function getProfileStats(username) {
-    const items = getSheetMusicLibrary();
+async function getProfileStats(username) {
+    const items = await getSheetMusicLibrary();
     const uploads = items.filter(entry => entry.uploadedBy === username);
     const comments = items.reduce((sum, entry) => {
         return sum + (entry.comments?.filter(comment => comment.user === username).length || 0);
@@ -428,17 +481,17 @@ function getProfileStats(username) {
     };
 }
 
-function renderHome() {
+async function renderHome() {
     const message = isUserLoggedIn
         ? `Welcome back, ${currentUserData.username}! Browse the catalog or upload new sheet music.`
         : "Browse the catalog, upload sheet music, and enjoy the score library. Register to save your uploads and personalize your profile.";
     document.getElementById("HomeMessage").innerText = message;
     const highlights = document.getElementById("HomeHighlights");
-    const items = getSheetMusicLibrary();
+    const items = await getSheetMusicLibrary();
     if (!highlights) return;
 
     if (isUserLoggedIn) {
-        const stats = getProfileStats(currentUserData.username);
+        const stats = await getProfileStats(currentUserData.username);
         highlights.innerHTML = `
             <div class="home-summary">
                 <p><strong>Your current status:</strong> logged in as ${currentUserData.username}.</p>
@@ -461,8 +514,7 @@ function renderHome() {
 }
 
 async function SiteLoaded() {
-    ensureDeveloperAccount();
-    loadUserSession();
+    await loadUserSession();
     document.getElementById("LoginForm").style.display = "none";
     document.getElementById("RegisterForm").style.display = "none";
     document.getElementById("HomeContent").style.display = "block";
@@ -474,7 +526,7 @@ async function SiteLoaded() {
     document.getElementById("LoginRegContent").style.display = "none";
     updateAuthNav();
     updateDevNav();
-    renderHome();
+    await renderHome();
 }
 
 async function loadUserSession() {
@@ -492,7 +544,7 @@ async function loadUserSession() {
     .single();
 
   if (profile) {
-    UserLoggedIn(profile);
+    UserLoggedIn(normalizeProfile(profile));
   }
 }
 
@@ -583,12 +635,12 @@ function ShowNotifications() {
     document.getElementById("LoginRegContent").style.display = "none";
     document.getElementById("NotificationsContent").style.display = "block";
     document.getElementById("ProfileContent").style.display = "none";
-    renderNotifications();
+    void renderNotifications();
 }
 
-function renderNotifications() {
+async function renderNotifications() {
     const notificationList = document.getElementById("NotificationList");
-    const savedCurrentUser = findUser(currentUserData?.username);
+    const savedCurrentUser = await findUser(currentUserData?.username);
     const notifications = savedCurrentUser?.notifications || [];
 
     if (!notificationList) {
@@ -622,32 +674,27 @@ function clearCatalogFilters() {
     document.getElementById("filterTitle").value = "";
     document.getElementById("filterComposer").value = "";
     document.getElementById("filterGenre").value = "";
-    renderCatalog();
-}
-
-function isItemOwner(item) {
-    return isUserLoggedIn && currentUserData?.username && item.uploadedBy === currentUserData.username;
+    void renderCatalog();
 }
 
 async function getSheetMusicLibrary() {
   const { data, error } = await supabase
     .from("sheet_music")
-    .select("*")
+    .select(`
+      *,
+      profiles:uploaded_by (username)
+    `)
     .order("created_at", { ascending: false });
 
   if (error) {
     console.error(error);
     return [];
   }
-  return data;
-}
-
-function saveSheetMusicLibrary(items) {
-    localStorage.setItem("sheetMusicLibrary", JSON.stringify(items));
+  return (data || []).map(normalizeSheetMusicItem);
 }
 
 async function renderCatalog() {
-    let items = await getSheetMusicLibrary();   // ← first declaration
+    let items = await getSheetMusicLibrary();
     const catalogList = document.getElementById("CatalogList");
     const status = document.getElementById("UploadStatus");
     catalogList.style.display = "block";
@@ -655,7 +702,6 @@ async function renderCatalog() {
     catalogList.innerHTML = "";
     status.innerText = "";
 
-    
     if (items.length === 0) {
         catalogList.innerHTML = "<p>No sheet music uploaded yet. Add the first PDF above.</p>";
         return;
@@ -760,10 +806,34 @@ async function addSheetMusic() {
     return;
   }
 
-  const file = document.getElementById("sheetFile").files[0];
+  const fileInput = document.getElementById("sheetFile");
   const title = document.getElementById("sheetTitle").value.trim();
   const composer = document.getElementById("sheetComposer").value.trim();
   const genre = document.getElementById("sheetGenre").value.trim();
+  const status = document.getElementById("UploadStatus");
+
+  if (!title || !composer) {
+    status.innerText = "Enter title and composer.";
+    return;
+  }
+  if (!fileInput.files || fileInput.files.length === 0) {
+    status.innerText = "Please select a PDF file.";
+    return;
+  }
+  if (!genre) {
+    status.innerText = "Please add a genre.";
+    return;
+  }
+
+  const file = fileInput.files[0];
+  if (file.type !== "application/pdf") {
+    status.innerText = "Only PDF files are supported.";
+    return;
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    status.innerText = "PDF too large; max 5 MB.";
+    return;
+  }
 
   const filePath = `${currentUserData.id}/${Date.now()}.pdf`;
 
@@ -792,6 +862,12 @@ async function addSheetMusic() {
   }
 
   document.getElementById("UploadStatus").innerText = "Sheet music uploaded successfully.";
+  fileInput.value = "";
+  document.getElementById("sheetTitle").value = "";
+  document.getElementById("sheetComposer").value = "";
+  document.getElementById("sheetSubtitle").value = "";
+  document.getElementById("sheetGenre").value = "";
+  document.getElementById("sheetDescription").value = "";
   await renderCatalog();
 }
 
@@ -831,8 +907,9 @@ function toggleViewerEditSection() {
     }
 }
 
-function showSheetMusicViewer(id) {
-    const item = getSheetMusicLibrary().find(entry => entry.id === id);
+async function showSheetMusicViewer(id) {
+    const items = await getSheetMusicLibrary();
+    const item = items.find(entry => entry.id === id);
     if (!item) {
         alert("Sheet music not found.");
         return;
@@ -854,7 +931,7 @@ function closeSheetMusicViewer() {
     currentSheetMusicId = null;
     document.getElementById("SheetMusicViewer").style.display = "none";
     document.getElementById("CatalogList").style.display = "block";
-    renderCatalog();
+    void renderCatalog();
 }
 
 function renderSheetMusicViewer(item) {
@@ -862,7 +939,7 @@ function renderSheetMusicViewer(item) {
     const subtitleText = item.subtitle ? ` — ${escapeHtml(item.subtitle)}` : "";
     const uploaderButton = `<button type="button" class="uploader-link" onclick="showOtherUserProfile('${encodeURIComponent(item.uploadedBy)}', true)">${escapeHtml(item.uploadedBy)}</button>`;
     document.getElementById("ViewerMeta").innerHTML = `${escapeHtml(item.composer)}${subtitleText} | Genre: ${escapeHtml(item.genre || "Unknown")} | Uploaded by: ${uploaderButton} | Uploaded: ${new Date(item.uploadDate).toLocaleString()}`;
-    document.getElementById("ViewerPdf").src = item.pdfData;
+    document.getElementById("ViewerPdf").src = getPdfPublicUrl(item.pdfPath);
     const descriptionHtml = item.description ? `<p><strong>Description:</strong> ${escapeHtml(item.description)}</p>` : "";
     const descriptionContainer = document.getElementById("ViewerDescription");
     if (descriptionContainer) {
@@ -874,10 +951,11 @@ function renderSheetMusicViewer(item) {
     const commentsHtml = document.createElement("div");
     commentsHtml.innerHTML = `<h3>Comments</h3>`;
     const commentsList = document.createElement("div");
-    if (item.comments.length === 0) {
+    const comments = item.comments || [];
+    if (comments.length === 0) {
         commentsList.innerText = "No comments yet.";
     } else {
-        item.comments.slice().reverse().forEach(comment => {
+        comments.slice().reverse().forEach(comment => {
             const div = document.createElement("div");
             div.style.borderBottom = "1px solid #ccc";
             div.style.padding = "6px 0";
@@ -895,7 +973,8 @@ function renderSheetMusicViewer(item) {
     commentsSection.appendChild(commentsHtml);
 
     const ratingSection = document.getElementById("ViewerRating");
-    const averageRating = item.ratings.length > 0 ? (item.ratings.reduce((sum, r) => sum + r.value, 0) / item.ratings.length).toFixed(1) : "Not rated yet";
+    const ratings = item.ratings || [];
+    const averageRating = ratings.length > 0 ? (ratings.reduce((sum, r) => sum + r.value, 0) / ratings.length).toFixed(1) : "Not rated yet";
     let ratingHtml = `<h3>Rating</h3><p>Average: ${averageRating}</p>`;
     if (isUserLoggedIn) {
         ratingHtml += `<label for=\"RatingValue\">Your rating:</label> <select id=\"RatingValue\"><option value=\"1\">1</option><option value=\"2\">2</option><option value=\"3\">3</option><option value=\"4\">4</option><option value=\"5\">5</option></select> <button type=\"button\" onclick=\"submitRating()\">Rate</button>`;
@@ -943,7 +1022,7 @@ function escapeHtml(value) {
     return String(value || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
-function saveSheetMusicChanges() {
+async function saveSheetMusicChanges() {
     if (!isUserLoggedIn || !currentSheetMusicId) {
         alert("Please log in and select your sheet music to edit.");
         return;
@@ -960,7 +1039,7 @@ function saveSheetMusicChanges() {
         return;
     }
 
-    const items = getSheetMusicLibrary();
+    const items = await getSheetMusicLibrary();
     const item = items.find(entry => entry.id === currentSheetMusicId);
     if (!item) {
         alert("Sheet music not found.");
@@ -971,23 +1050,29 @@ function saveSheetMusicChanges() {
         return;
     }
 
-    item.title = title;
-    item.subtitle = subtitle;
-    item.composer = composer;
-    item.genre = genre;
-    item.description = description;
-    saveSheetMusicLibrary(items);
-    renderSheetMusicViewer(item);
-    renderCatalog();
+    const { error } = await supabase
+        .from("sheet_music")
+        .update({ title, subtitle, composer, genre, description })
+        .eq("id", currentSheetMusicId)
+        .eq("uploaded_by", currentUserData.id);
+
+    if (error) {
+        alert(error.message);
+        return;
+    }
+
+    const updatedItem = { ...item, title, subtitle, composer, genre, description };
+    renderSheetMusicViewer(updatedItem);
+    await renderCatalog();
     alert("Your upload details have been updated.");
 }
 
-function deleteSheetMusic() {
+async function deleteSheetMusic() {
     if (!isUserLoggedIn || !currentSheetMusicId) {
         alert("Please log in and select your sheet music to delete.");
         return;
     }
-    const items = getSheetMusicLibrary();
+    const items = await getSheetMusicLibrary();
     const item = items.find(entry => entry.id === currentSheetMusicId);
     if (!item) {
         alert("Sheet music not found.");
@@ -1001,14 +1086,28 @@ function deleteSheetMusic() {
     if (!confirmed) {
         return;
     }
-    const remaining = items.filter(entry => entry.id !== currentSheetMusicId);
-    saveSheetMusicLibrary(remaining);
+
+    if (item.pdfPath) {
+        await supabase.storage.from("pdfs").remove([item.pdfPath]);
+    }
+
+    const { error } = await supabase
+        .from("sheet_music")
+        .delete()
+        .eq("id", currentSheetMusicId)
+        .eq("uploaded_by", currentUserData.id);
+
+    if (error) {
+        alert(error.message);
+        return;
+    }
+
     currentSheetMusicId = null;
     alert("Sheet music deleted.");
     closeSheetMusicViewer();
 }
 
-function submitComment() {
+async function submitComment() {
     if (!isUserLoggedIn) {
         alert("Log in to comment.");
         return;
@@ -1018,23 +1117,32 @@ function submitComment() {
         alert("Enter a comment.");
         return;
     }
-    const items = getSheetMusicLibrary();
+    const items = await getSheetMusicLibrary();
     const item = items.find(entry => entry.id === currentSheetMusicId);
     if (!item) {
         alert("Sheet music not found.");
         return;
     }
-    item.comments = item.comments || [];
-    item.comments.push({
+    const comments = [...(item.comments || []), {
         user: currentUserData.username,
         text: commentText,
         date: new Date().toISOString(),
-    });
-    saveSheetMusicLibrary(items);
-    renderSheetMusicViewer(item);
+    }];
+
+    const { error } = await supabase
+        .from("sheet_music")
+        .update({ comments })
+        .eq("id", currentSheetMusicId);
+
+    if (error) {
+        alert(error.message);
+        return;
+    }
+
+    renderSheetMusicViewer({ ...item, comments });
 }
 
-function submitRating() {
+async function submitRating() {
     if (!isUserLoggedIn) {
         alert("Log in to rate.");
         return;
@@ -1044,26 +1152,36 @@ function submitRating() {
         alert("Select a valid rating.");
         return;
     }
-    const items = getSheetMusicLibrary();
+    const items = await getSheetMusicLibrary();
     const item = items.find(entry => entry.id === currentSheetMusicId);
     if (!item) {
         alert("Sheet music not found.");
         return;
     }
-    item.ratings = item.ratings || [];
-    const existing = item.ratings.find(r => r.user === currentUserData.username);
+    const ratings = [...(item.ratings || [])];
+    const existing = ratings.find(r => r.user === currentUserData.username);
     if (existing) {
         existing.value = ratingValue;
         existing.date = new Date().toISOString();
     } else {
-        item.ratings.push({
+        ratings.push({
             user: currentUserData.username,
             value: ratingValue,
             date: new Date().toISOString(),
         });
     }
-    saveSheetMusicLibrary(items);
-    renderSheetMusicViewer(item);
+
+    const { error } = await supabase
+        .from("sheet_music")
+        .update({ ratings })
+        .eq("id", currentSheetMusicId);
+
+    if (error) {
+        alert(error.message);
+        return;
+    }
+
+    renderSheetMusicViewer({ ...item, ratings });
 }
 
 function submitContact() {
@@ -1081,41 +1199,61 @@ function submitContact() {
     document.getElementById("contactMessage").value = "";
 }
 
-function refreshCurrentUserData() {
+async function refreshCurrentUserData() {
     if (!currentUserData?.username) {
         return;
     }
-    const latest = findUser(currentUserData.username);
+    const latest = await findUser(currentUserData.username);
     if (latest) {
         currentUserData = latest;
-        saveSession();
     }
 }
 
-function getSavedUsers() {
-    const saved = localStorage.getItem("savedUsers");
-    if (!saved) {
+async function getSavedUsers() {
+    const { data, error } = await supabase.from("profiles").select("*");
+    if (error) {
+        console.error(error);
         return [];
     }
+    return (data || []).map(normalizeProfile);
+}
 
-    try {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-            return parsed;
-        }
-        if (parsed && parsed.username) {
-            return [parsed];
-        }
-    } catch (error) {
-        console.warn("Failed to parse saved user data:", error);
+async function findUser(username) {
+    const { data, error } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("username", username)
+        .maybeSingle();
+
+    if (error) {
+        console.error(error);
+        return null;
     }
-    return [];
+    return data ? normalizeProfile(data) : null;
 }
 
-function setSavedUsers(users) {
-    localStorage.setItem("savedUsers", JSON.stringify(users));
-}
+async function saveUserCredentials(userData) {
+    const normalized = normalizeProfile(userData);
+    if (!normalized?.id) {
+        return;
+    }
 
+    const { error } = await supabase
+        .from("profiles")
+        .update({
+            avatar_url: normalized.avatar,
+            messages: normalized.messages,
+            notifications: normalized.notifications,
+            banned: normalized.banned,
+            last_login: normalized.lastLogin,
+            ip: normalized.ip,
+        })
+        .eq("id", normalized.id);
+
+    if (error) {
+        console.error(error);
+    }
+}
 
 function setLoginStatus(message) {
     const status = document.getElementById("LoginStatus");
@@ -1124,63 +1262,20 @@ function setLoginStatus(message) {
     }
 }
 
-function ensureDeveloperAccount() {
-    const developer = findUser(DEVELOPER_USERNAME);
-    if (!developer) {
-        saveUserCredentials({
-            username: DEVELOPER_USERNAME,
-            password: DEVELOPER_PASSWORD,
-            ip: "developer",
-            lastLogin: null,
-            banned: false,
-            notifications: [],
-            messages: [],
-        });
-    }
-}
-
-function findUser(username) {
-    return getSavedUsers().find(user => user.username === username) || null;
-}
-
-function getSavedUser() {
-    const users = getSavedUsers();
-    return users.length > 0 ? users[0] : null;
-}
-
-function saveUserCredentials(userData) {
-    if (!userData.avatar) {
-        userData.avatar = "Reference/profiledefault.png";
-    }
-    if (!Array.isArray(userData.messages)) {
-        userData.messages = userData.messages || [];
-    }
-    const users = getSavedUsers();
-    const existingIndex = users.findIndex(user => user.username === userData.username);
-    if (existingIndex >= 0) {
-        users[existingIndex] = userData;
-    } else {
-        users.push(userData);
-    }
-    setSavedUsers(users);
-}
-
-function clearAllUsers() {
+async function clearAllUsers() {
     if (!isDeveloper) {
         alert("Developer access required.");
         return;
     }
-    localStorage.removeItem("savedUsers");
-    document.getElementById("DevOutput").innerText = "All registered users have been cleared.";
-    alert("All user registrations removed.");
+    alert("Clearing all users must be done from the Supabase dashboard.");
 }
 
-function showDevUserStats() {
+async function showDevUserStats() {
     if (!isDeveloper) {
         alert("Developer access required.");
         return;
     }
-    const users = getSavedUsers();
+    const users = await getSavedUsers();
     let output = `Total registered users: ${users.length}`;
     if (users.length > 0) {
         output += "\n\nUsers:\n" + users.map(u => `${u.username} (last login: ${u.lastLogin}, ip: ${u.ip}, banned: ${u.banned ? "yes" : "no"}, notifications: ${u.notifications?.length || 0})`).join("\n");
@@ -1188,7 +1283,7 @@ function showDevUserStats() {
     document.getElementById("DevOutput").innerText = output;
 }
 
-function banUser() {
+async function banUser() {
     if (!isDeveloper) {
         alert("Developer access required.");
         return;
@@ -1198,7 +1293,7 @@ function banUser() {
         alert("Enter a username to ban.");
         return;
     }
-    const user = findUser(username);
+    const user = await findUser(username);
     if (!user) {
         alert("User not found.");
         return;
@@ -1208,11 +1303,11 @@ function banUser() {
         return;
     }
     user.banned = true;
-    saveUserCredentials(user);
+    await saveUserCredentials(user);
     document.getElementById("DevOutput").innerText = `User ${username} has been banned.`;
 }
 
-function unbanUser() {
+async function unbanUser() {
     if (!isDeveloper) {
         alert("Developer access required.");
         return;
@@ -1222,7 +1317,7 @@ function unbanUser() {
         alert("Enter a username to unban.");
         return;
     }
-    const user = findUser(username);
+    const user = await findUser(username);
     if (!user) {
         alert("User not found.");
         return;
@@ -1232,16 +1327,16 @@ function unbanUser() {
         return;
     }
     user.banned = false;
-    saveUserCredentials(user);
+    await saveUserCredentials(user);
     document.getElementById("DevOutput").innerText = `User ${username} has been unbanned.`;
 }
 
-function showBannedUsers() {
+async function showBannedUsers() {
     if (!isDeveloper) {
         alert("Developer access required.");
         return;
     }
-    const users = getSavedUsers().filter(user => user.banned);
+    const users = (await getSavedUsers()).filter(user => user.banned);
     if (users.length === 0) {
         document.getElementById("DevOutput").innerText = "No banned users.";
         return;
@@ -1249,7 +1344,7 @@ function showBannedUsers() {
     document.getElementById("DevOutput").innerText = `Banned users:\n${users.map(user => user.username).join("\n")}`;
 }
 
-function notifyUsers() {
+async function notifyUsers() {
     if (!isDeveloper) {
         alert("Developer access required.");
         return;
@@ -1259,73 +1354,60 @@ function notifyUsers() {
         alert("Enter a notification message.");
         return;
     }
-    const users = getSavedUsers();
+    const users = await getSavedUsers();
     if (users.length === 0) {
         document.getElementById("DevOutput").innerText = "No users to notify.";
         return;
     }
-    users.forEach(user => {
-        if (!Array.isArray(user.notifications)) {
-            user.notifications = [];
-        }
+    for (const user of users) {
+        user.notifications = user.notifications || [];
         user.notifications.push({ text: message, date: new Date().toISOString() });
-    });
-    setSavedUsers(users);
+        await saveUserCredentials(user);
+    }
     document.getElementById("DevOutput").innerText = `Notified ${users.length} users.`;
 }
 
-function clearNotifications() {
+async function clearNotifications() {
     if (!isDeveloper) {
         alert("Developer access required.");
         return;
     }
-    const users = getSavedUsers();
+    const users = await getSavedUsers();
     if (users.length === 0) {
         document.getElementById("DevOutput").innerText = "No users to clear notifications for.";
         return;
     }
-    users.forEach(user => {
+    for (const user of users) {
         user.notifications = [];
-    });
-    setSavedUsers(users);
+        await saveUserCredentials(user);
+    }
     document.getElementById("DevOutput").innerText = "Cleared notifications for all users.";
-}
-
-function saveSession() {
-    const sessionData = {
-        isUserLoggedIn: isUserLoggedIn,
-        userData: currentUserData,
-    };
-    localStorage.setItem("sessionData", JSON.stringify(sessionData));
-}
-
-function clearSession() {
-    localStorage.removeItem("sessionData");
 }
 
 function UserLoggedIn(userData) {
     isUserLoggedIn = true;
-    currentUserData = userData || currentUserData || getSavedUser() || { username: "Guest", ip: "unknown", lastLogin: new Date().toISOString(), avatar: "Reference/profiledefault.png" };
+    currentUserData = normalizeProfile(userData);
     isDeveloper = currentUserData?.username === DEVELOPER_USERNAME;
     setProfileVisibility(true);
     updateAuthNav();
     updateDevNav();
     updateProfileNav();
-    saveSession();
-    Home();
+    void renderHome();
 }
 
 function UserLoggedOut() {
     isUserLoggedIn = false;
     currentUserData = null;
+    isDeveloper = false;
     setProfileVisibility(false);
     updateAuthNav();
-    clearSession();
+    updateDevNav();
     resetProfileNav();
-    Home();
+    void renderHome();
 }
 
-function Logout() {
+async function Logout() {
+    await supabase.auth.signOut();
     UserLoggedOut();
 }
 
@@ -1379,7 +1461,16 @@ async function submitLog() {
     return;
   }
 
-  UserLoggedIn(profile);
+  const ip = await retrieveIP();
+  await supabase
+    .from("profiles")
+    .update({ last_login: new Date().toISOString(), ip })
+    .eq("id", data.user.id);
+
+  UserLoggedIn(normalizeProfile({ ...profile, last_login: new Date().toISOString(), ip }));
+  loginFormHTML.style.display = "none";
+  registerFormHTML.style.display = "none";
+  setLoginStatus("");
 }
 
 async function submitReg() {
@@ -1400,7 +1491,9 @@ async function submitReg() {
     avatar_url: "Reference/profiledefault.png"
   });
 
-  UserLoggedIn({ username, id: data.user.id });
+  UserLoggedIn(normalizeProfile({ username, id: data.user.id, avatar_url: "Reference/profiledefault.png" }));
+  loginFormHTML.style.display = "none";
+  registerFormHTML.style.display = "none";
 }
 
 async function retrieveIP() {
@@ -1417,5 +1510,4 @@ async function retrieveIP() {
     }
 }
 
-// after login/registration, site saves user data, ip and login status, so next time user opens the site, they are already logged in.
-const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+// after login/registration, Supabase keeps the session in the browser automatically.
