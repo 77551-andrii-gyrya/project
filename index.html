@@ -154,6 +154,9 @@
             <strong>Username:</strong> <span id="ProfileUsername"></span>
         </div>
         <div>
+            <strong>Email:</strong> <span id="ProfileEmail"></span>
+        </div>
+        <div>
             <strong>IP address:</strong> <span id="ProfileIP"></span>
         </div>
         <div>
@@ -209,8 +212,10 @@
         </div>
         <div id="LoginForm">
             <form>
-                <label for="username">Username:</label>
-                <input type="text" id="username" name="username" required>
+                <label for="loginEmail">Email:</label>
+                <input type="email" id="loginEmail" name="loginEmail" placeholder="you@example.com" required>
+                <label for="username">Username (optional):</label>
+                <input type="text" id="username" name="username">
                 <label for="password">Password:</label>
                 <input type="password" id="password" name="password" required>
                 <button id="loginSubmitBtn" type="button" onclick="submitLog()">Login</button>
@@ -221,6 +226,8 @@
             <form>
                 <label for="newUsername">Username:</label>
                 <input type="text" id="newUsername" name="newUsername" required>
+                <label for="registerEmail">Email:</label>
+                <input type="email" id="registerEmail" name="registerEmail" placeholder="you@example.com" required>
                 <label for="newPassword">Password:</label>
                 <input type="password" id="newPassword" name="newPassword" required>
                 <label for="confirmPassword">Confirm Password:</label>
