@@ -11,7 +11,7 @@ var currentSheetMusicId = null;
 const DEVELOPER_USERNAME = "Andrii_Gyrya";
 const DEVELOPER_PASSWORD = "devpass";
 
-const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 function normalizeProfile(profile) {
     if (!profile) {
@@ -50,7 +50,7 @@ function getPdfPublicUrl(pdfPath) {
     if (!pdfPath) {
         return "";
     }
-    const { data } = supabase.storage.from("pdfs").getPublicUrl(pdfPath);
+    const { data } = supabaseClient.storage.from("pdfs").getPublicUrl(pdfPath);
     return data.publicUrl;
 }
 
@@ -428,7 +428,7 @@ async function saveProfileChanges() {
     }
 
     const email = `${currentUserData.username}@yourapp.local`;
-    const { error: verifyError } = await supabase.auth.signInWithPassword({
+    const { error: verifyError } = await supabaseClient.auth.signInWithPassword({
         email,
         password: currentPassword,
     });
@@ -446,7 +446,7 @@ async function saveProfileChanges() {
             status.innerText = "New password must be at least 4 characters.";
             return;
         }
-        const { error: passwordError } = await supabase.auth.updateUser({ password: newPassword });
+        const { error: passwordError } = await supabaseClient.auth.updateUser({ password: newPassword });
         if (passwordError) {
             status.innerText = passwordError.message;
             return;
@@ -530,14 +530,14 @@ async function SiteLoaded() {
 }
 
 async function loadUserSession() {
-  const { data: { session } } = await supabase.auth.getSession();
+  const { data: { session } } = await supabaseClient.auth.getSession();
 
   if (!session) {
     UserLoggedOut();
     return;
   }
 
-  const { data: profile } = await supabase
+  const { data: profile } = await supabaseClient
     .from("profiles")
     .select("*")
     .eq("id", session.user.id)
@@ -678,7 +678,7 @@ function clearCatalogFilters() {
 }
 
 async function getSheetMusicLibrary() {
-  const { data, error } = await supabase
+  const { data, error } = await supabaseClient
     .from("sheet_music")
     .select(`
       *,
@@ -837,7 +837,7 @@ async function addSheetMusic() {
 
   const filePath = `${currentUserData.id}/${Date.now()}.pdf`;
 
-  const { error: uploadError } = await supabase.storage
+  const { error: uploadError } = await supabaseClient.storage
     .from("pdfs")
     .upload(filePath, file);
 
@@ -846,7 +846,7 @@ async function addSheetMusic() {
     return;
   }
 
-  const { error: dbError } = await supabase.from("sheet_music").insert({
+  const { error: dbError } = await supabaseClient.from("sheet_music").insert({
     title,
     composer,
     genre,
@@ -1050,7 +1050,7 @@ async function saveSheetMusicChanges() {
         return;
     }
 
-    const { error } = await supabase
+    const { error } = await supabaseClient
         .from("sheet_music")
         .update({ title, subtitle, composer, genre, description })
         .eq("id", currentSheetMusicId)
@@ -1088,10 +1088,10 @@ async function deleteSheetMusic() {
     }
 
     if (item.pdfPath) {
-        await supabase.storage.from("pdfs").remove([item.pdfPath]);
+        await supabaseClient.storage.from("pdfs").remove([item.pdfPath]);
     }
 
-    const { error } = await supabase
+    const { error } = await supabaseClient
         .from("sheet_music")
         .delete()
         .eq("id", currentSheetMusicId)
@@ -1129,7 +1129,7 @@ async function submitComment() {
         date: new Date().toISOString(),
     }];
 
-    const { error } = await supabase
+    const { error } = await supabaseClient
         .from("sheet_music")
         .update({ comments })
         .eq("id", currentSheetMusicId);
@@ -1171,7 +1171,7 @@ async function submitRating() {
         });
     }
 
-    const { error } = await supabase
+    const { error } = await supabaseClient
         .from("sheet_music")
         .update({ ratings })
         .eq("id", currentSheetMusicId);
@@ -1210,7 +1210,7 @@ async function refreshCurrentUserData() {
 }
 
 async function getSavedUsers() {
-    const { data, error } = await supabase.from("profiles").select("*");
+    const { data, error } = await supabaseClient.from("profiles").select("*");
     if (error) {
         console.error(error);
         return [];
@@ -1219,7 +1219,7 @@ async function getSavedUsers() {
 }
 
 async function findUser(username) {
-    const { data, error } = await supabase
+    const { data, error } = await supabaseClient
         .from("profiles")
         .select("*")
         .eq("username", username)
@@ -1238,7 +1238,7 @@ async function saveUserCredentials(userData) {
         return;
     }
 
-    const { error } = await supabase
+    const { error } = await supabaseClient
         .from("profiles")
         .update({
             avatar_url: normalized.avatar,
@@ -1407,7 +1407,7 @@ function UserLoggedOut() {
 }
 
 async function Logout() {
-    await supabase.auth.signOut();
+    await supabaseClient.auth.signOut();
     UserLoggedOut();
 }
 
@@ -1439,7 +1439,7 @@ async function submitLog() {
   // If you use email auth, map username → email or store email in profiles
   const email = username + "@yourapp.local"; // or use real emails
 
-  const { data, error } = await supabase.auth.signInWithPassword({
+  const { data, error } = await supabaseClient.auth.signInWithPassword({
     email,
     password
   });
@@ -1449,20 +1449,20 @@ async function submitLog() {
     return;
   }
 
-  const { data: profile } = await supabase
+  const { data: profile } = await supabaseClient
     .from("profiles")
     .select("*")
     .eq("id", data.user.id)
     .single();
 
   if (profile?.banned) {
-    await supabase.auth.signOut();
+    await supabaseClient.auth.signOut();
     alert("This account has been banned.");
     return;
   }
 
   const ip = await retrieveIP();
-  await supabase
+  await supabaseClient
     .from("profiles")
     .update({ last_login: new Date().toISOString(), ip })
     .eq("id", data.user.id);
@@ -1478,14 +1478,14 @@ async function submitReg() {
   const password = document.getElementById("newPassword").value;
   const email = username + "@yourapp.local";
 
-  const { data, error } = await supabase.auth.signUp({ email, password });
+  const { data, error } = await supabaseClient.auth.signUp({ email, password });
 
   if (error) {
     alert(error.message);
     return;
   }
 
-  await supabase.from("profiles").insert({
+  await supabaseClient.from("profiles").insert({
     id: data.user.id,
     username,
     avatar_url: "Reference/profiledefault.png"
