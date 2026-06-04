@@ -1,4 +1,7 @@
 var isHomeShown = true;
+const SUPABASE_URL = "https://vnsojkarmachsplwvqar.supabase.co";
+// Use the "anon public" JWT from Supabase → Project Settings → API if requests fail.
+const SUPABASE_ANON_KEY = "sb_publishable_qJ-Vkgv6VQzaBuD8bGbmjw_cWMaMpRw";
 var isCatalogShown = false;
 var isAboutUSShown = false;
 var isContactShown = false;
