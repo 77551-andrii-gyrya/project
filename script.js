@@ -94,6 +94,13 @@ function requireSupabaseClient() {
     return true;
 }
 
+function setAuthSubmitDisabled(disabled) {
+    const loginSubmit = document.getElementById("loginSubmitBtn");
+    const registerSubmit = document.getElementById("registerSubmitBtn");
+    if (loginSubmit) loginSubmit.disabled = disabled;
+    if (registerSubmit) registerSubmit.disabled = disabled;
+}
+
 function isItemOwner(item) {
     return isUserLoggedIn && currentUserData?.id && item.uploadedById === currentUserData.id;
 }
@@ -1487,44 +1494,49 @@ async function submitLog() {
   if (!requireSupabaseClient()) {
     return;
   }
-  const username = document.getElementById("username").value.trim();
-  const password = document.getElementById("password").value;
+  setAuthSubmitDisabled(true);
+  try {
+    const username = document.getElementById("username").value.trim();
+    const password = document.getElementById("password").value;
 
-  // If you use email auth, map username → email or store email in profiles
-  const email = username + "@yourapp.local"; // or use real emails
+    // If you use email auth, map username → email or store email in profiles
+    const email = username + "@yourapp.local"; // or use real emails
 
-  const { data, error } = await supabaseClient.auth.signInWithPassword({
-    email,
-    password
-  });
+    const { data, error } = await supabaseClient.auth.signInWithPassword({
+      email,
+      password
+    });
 
-  if (error) {
-    alert("Login failed: " + error.message);
-    return;
+    if (error) {
+      alert("Login failed: " + error.message);
+      return;
+    }
+
+    const { data: profile } = await supabaseClient
+      .from("profiles")
+      .select("*")
+      .eq("id", data.user.id)
+      .single();
+
+    if (profile?.banned) {
+      await supabaseClient.auth.signOut();
+      alert("This account has been banned.");
+      return;
+    }
+
+    const ip = await retrieveIP();
+    await supabaseClient
+      .from("profiles")
+      .update({ last_login: new Date().toISOString(), ip })
+      .eq("id", data.user.id);
+
+    UserLoggedIn(normalizeProfile({ ...profile, last_login: new Date().toISOString(), ip }));
+    loginFormHTML.style.display = "none";
+    registerFormHTML.style.display = "none";
+    setLoginStatus("");
+  } finally {
+    setAuthSubmitDisabled(false);
   }
-
-  const { data: profile } = await supabaseClient
-    .from("profiles")
-    .select("*")
-    .eq("id", data.user.id)
-    .single();
-
-  if (profile?.banned) {
-    await supabaseClient.auth.signOut();
-    alert("This account has been banned.");
-    return;
-  }
-
-  const ip = await retrieveIP();
-  await supabaseClient
-    .from("profiles")
-    .update({ last_login: new Date().toISOString(), ip })
-    .eq("id", data.user.id);
-
-  UserLoggedIn(normalizeProfile({ ...profile, last_login: new Date().toISOString(), ip }));
-  loginFormHTML.style.display = "none";
-  registerFormHTML.style.display = "none";
-  setLoginStatus("");
 }
 
 async function submitReg() {
@@ -1533,24 +1545,36 @@ async function submitReg() {
   }
   const username = document.getElementById("newUsername").value.trim();
   const password = document.getElementById("newPassword").value;
-  const email = username + "@yourapp.local";
+  const confirmPassword = document.getElementById("confirmPassword").value;
 
-  const { data, error } = await supabaseClient.auth.signUp({ email, password });
-
-  if (error) {
-    alert(error.message);
+  if (password !== confirmPassword) {
+    alert("Passwords do not match.");
     return;
   }
 
-  await supabaseClient.from("profiles").insert({
-    id: data.user.id,
-    username,
-    avatar_url: "Reference/profiledefault.png"
-  });
+  setAuthSubmitDisabled(true);
+  try {
+    const email = username + "@yourapp.local";
 
-  UserLoggedIn(normalizeProfile({ username, id: data.user.id, avatar_url: "Reference/profiledefault.png" }));
-  loginFormHTML.style.display = "none";
-  registerFormHTML.style.display = "none";
+    const { data, error } = await supabaseClient.auth.signUp({ email, password });
+
+    if (error) {
+      alert(error.message);
+      return;
+    }
+
+    await supabaseClient.from("profiles").insert({
+      id: data.user.id,
+      username,
+      avatar_url: "Reference/profiledefault.png"
+    });
+
+    UserLoggedIn(normalizeProfile({ username, id: data.user.id, avatar_url: "Reference/profiledefault.png" }));
+    loginFormHTML.style.display = "none";
+    registerFormHTML.style.display = "none";
+  } finally {
+    setAuthSubmitDisabled(false);
+  }
 }
 
 async function retrieveIP() {
