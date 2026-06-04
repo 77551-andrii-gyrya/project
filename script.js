@@ -1559,7 +1559,11 @@ async function submitReg() {
     const { data, error } = await supabaseClient.auth.signUp({ email, password });
 
     if (error) {
-      alert(error.message);
+      if (error.status === 429) {
+        alert("Too many signup requests. Please wait a few minutes and try again.");
+      } else {
+        alert(error.message);
+      }
       return;
     }
 
