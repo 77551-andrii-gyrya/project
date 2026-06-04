@@ -647,7 +647,7 @@ function saveSheetMusicLibrary(items) {
 }
 
 async function renderCatalog() {
-    let items = await getSheetMusicLibrary();
+    let items = await getSheetMusicLibrary();   // ← first declaration
     const catalogList = document.getElementById("CatalogList");
     const status = document.getElementById("UploadStatus");
     catalogList.style.display = "block";
@@ -655,7 +655,7 @@ async function renderCatalog() {
     catalogList.innerHTML = "";
     status.innerText = "";
 
-    let items = await getSheetMusicLibrary();
+    
     if (items.length === 0) {
         catalogList.innerHTML = "<p>No sheet music uploaded yet. Add the first PDF above.</p>";
         return;
