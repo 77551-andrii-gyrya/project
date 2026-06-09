@@ -23,32 +23,37 @@ function initSupabaseClient() {
     }
 }
 
+async function fileToBase64(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+            const base64 = reader.result.split(',')[1];
+            resolve(base64);
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+    });
+}
+
 async function uploadPdfToStorage(file) {
-    if (!supabaseClient) {
-        throw new Error('Supabase client is not initialized');
-    }
     const fileName = `${currentUserData?.id || currentUserData?.username || 'guest'}-${Date.now()}-${file.name}`;
-    const filePath = `sheets/${fileName}`;
+    const fileBase64 = await fileToBase64(file);
 
-    const { data, error } = await supabaseClient
-        .storage
-        .from(SUPABASE_STORAGE_BUCKET)
-        .upload(filePath, file, { cacheControl: '3600', upsert: true });
+    const response = await fetch(`${API_BASE_URL}/storage/upload`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            fileName,
+            fileBase64,
+            contentType: file.type
+        })
+    });
 
-    if (error) {
-        throw error;
+    const result = await response.json();
+    if (!response.ok || result?.error) {
+        throw new Error(result?.error || 'Failed to upload PDF');
     }
-
-    const { data: publicData, error: publicError } = supabaseClient
-        .storage
-        .from(SUPABASE_STORAGE_BUCKET)
-        .getPublicUrl(filePath);
-
-    if (publicError) {
-        throw publicError;
-    }
-
-    return publicData.publicUrl;
+    return result.publicUrl;
 }
 
 // API helper functions for frontend-backend integration

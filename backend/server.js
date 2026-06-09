@@ -58,7 +58,7 @@ if (!supabaseServiceKey) {
 
 // Middleware
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '15mb' }));
 
 // Health check endpoint
 app.get('/health', (req, res) => {
@@ -156,6 +156,37 @@ app.post('/api/sheets', async (req, res) => {
   }
 });
 
+app.post('/api/storage/upload', async (req, res) => {
+  try {
+    const { fileName, fileBase64, contentType } = req.body;
+    if (!fileName || !fileBase64 || !contentType) {
+      return res.status(400).json({ error: 'Missing file upload data' });
+    }
+
+    const filePath = `sheets/${fileName}`;
+    const buffer = Buffer.from(fileBase64, 'base64');
+
+    const { data, error } = await supabaseAdmin.storage
+      .from(storageBucket)
+      .upload(filePath, buffer, {
+        contentType,
+        cacheControl: '3600',
+        upsert: true
+      });
+
+    if (error) throw error;
+
+    const { data: publicData, error: publicError } = await supabaseAdmin.storage
+      .from(storageBucket)
+      .getPublicUrl(filePath);
+
+    if (publicError) throw publicError;
+    res.json({ publicUrl: publicData.publicUrl });
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
 app.get('/api/sheets/:sheetId', async (req, res) => {
   try {
     const { sheetId } = req.params;
@@ -163,9 +194,13 @@ app.get('/api/sheets/:sheetId', async (req, res) => {
       .from('sheets')
       .select('*')
       .eq('id', sheetId)
-      .single();
+      .maybeSingle();
 
     if (error) throw error;
+    if (!data) {
+      return res.status(404).json({ error: 'Sheet not found' });
+    }
+
     const sheet = {
       ...data,
       download_url: await getSignedUrl(data.file_url)
