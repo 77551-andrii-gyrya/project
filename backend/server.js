@@ -1,9 +1,14 @@
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import { createClient } from '@supabase/supabase-js';
 
-dotenv.config();
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const envPath = path.resolve(__dirname, '.env');
+dotenv.config({ path: envPath });
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -15,6 +20,13 @@ const supabaseServiceKey = process.env.SUPABASE_SERVICE_KEY;
 const supabase = createClient(supabaseUrl, supabaseKey);
 const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey || supabaseKey);
 const storageBucket = process.env.SUPABASE_STORAGE_BUCKET || 'sheet-music';
+
+if (!supabaseUrl || !supabaseKey || !supabaseServiceKey) {
+  console.warn('Supabase env vars missing:');
+  console.warn('SUPABASE_URL', !!supabaseUrl);
+  console.warn('SUPABASE_ANON_KEY', !!supabaseKey);
+  console.warn('SUPABASE_SERVICE_KEY', !!supabaseServiceKey);
+}
 
 const parseStoragePath = (fileUrl) => {
   if (!fileUrl) return null;
