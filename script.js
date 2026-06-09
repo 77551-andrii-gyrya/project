@@ -60,7 +60,14 @@ async function uploadPdfToStorage(file) {
 async function getSheets(userId = null) {
     const url = userId ? `${API_BASE_URL}/sheets?userId=${encodeURIComponent(userId)}` : `${API_BASE_URL}/sheets`;
     const response = await fetch(url);
-    return response.json();
+    if (!response.ok) {
+        throw new Error(`API error: ${response.status}`);
+    }
+    const data = await response.json();
+    if (data?.error) {
+        throw new Error(data.error);
+    }
+    return Array.isArray(data) ? data : [];
 }
 
 async function uploadSheet(userId, title, content, fileUrl) {
@@ -76,17 +83,38 @@ async function uploadSheet(userId, title, content, fileUrl) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(requestBody)
     });
-    return response.json();
+    if (!response.ok) {
+        throw new Error(`API error: ${response.status}`);
+    }
+    const data = await response.json();
+    if (data?.error) {
+        throw new Error(data.error);
+    }
+    return data;
 }
 
 async function getSheetDetails(sheetId) {
     const response = await fetch(`${API_BASE_URL}/sheets/${sheetId}`);
-    return response.json();
+    if (!response.ok) {
+        throw new Error(`API error: ${response.status}`);
+    }
+    const data = await response.json();
+    if (data?.error) {
+        throw new Error(data.error);
+    }
+    return data;
 }
 
 async function getComments(sheetId) {
     const response = await fetch(`${API_BASE_URL}/sheets/${sheetId}/comments`);
-    return response.json();
+    if (!response.ok) {
+        throw new Error(`API error: ${response.status}`);
+    }
+    const data = await response.json();
+    if (data?.error) {
+        throw new Error(data.error);
+    }
+    return data;
 }
 
 async function addComment(sheetId, userId, content) {
@@ -98,12 +126,26 @@ async function addComment(sheetId, userId, content) {
             content
         })
     });
-    return response.json();
+    if (!response.ok) {
+        throw new Error(`API error: ${response.status}`);
+    }
+    const data = await response.json();
+    if (data?.error) {
+        throw new Error(data.error);
+    }
+    return data;
 }
 
 async function getRatings(sheetId) {
     const response = await fetch(`${API_BASE_URL}/sheets/${sheetId}/ratings`);
-    return response.json();
+    if (!response.ok) {
+        throw new Error(`API error: ${response.status}`);
+    }
+    const data = await response.json();
+    if (data?.error) {
+        throw new Error(data.error);
+    }
+    return Array.isArray(data) ? data : [];
 }
 
 async function addRating(sheetId, userId, ratingValue, comment = '') {
@@ -116,12 +158,26 @@ async function addRating(sheetId, userId, ratingValue, comment = '') {
             comment
         })
     });
-    return response.json();
+    if (!response.ok) {
+        throw new Error(`API error: ${response.status}`);
+    }
+    const data = await response.json();
+    if (data?.error) {
+        throw new Error(data.error);
+    }
+    return data;
 }
 
 async function getUserStats(userId) {
     const response = await fetch(`${API_BASE_URL}/users/${userId}/stats`);
-    return response.json();
+    if (!response.ok) {
+        throw new Error(`API error: ${response.status}`);
+    }
+    const data = await response.json();
+    if (data?.error) {
+        throw new Error(data.error);
+    }
+    return data;
 }
 
 async function updateUserStats(userId, stats) {
@@ -130,7 +186,14 @@ async function updateUserStats(userId, stats) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(stats)
     });
-    return response.json();
+    if (!response.ok) {
+        throw new Error(`API error: ${response.status}`);
+    }
+    const data = await response.json();
+    if (data?.error) {
+        throw new Error(data.error);
+    }
+    return data;
 }
 
 // Supabase authentication helper functions
