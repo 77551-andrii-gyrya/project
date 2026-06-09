@@ -69,7 +69,7 @@ app.get('/health', (req, res) => {
 app.get('/api/users/:userId/stats', async (req, res) => {
   try {
     const { userId } = req.params;
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await supabase
       .from('user_stats')
       .select('*')
       .eq('user_id', userId)
@@ -112,7 +112,7 @@ app.post('/api/users/:userId/stats', async (req, res) => {
 app.get('/api/sheets', async (req, res) => {
   try {
     const { userId } = req.query;
-    let query = supabaseAdmin.from('sheets').select('*');
+    let query = supabase.from('sheets').select('*');
 
     if (userId) {
       query = query.eq('user_id', userId);
@@ -159,7 +159,7 @@ app.post('/api/sheets', async (req, res) => {
 app.get('/api/sheets/:sheetId', async (req, res) => {
   try {
     const { sheetId } = req.params;
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await supabase
       .from('sheets')
       .select('*')
       .eq('id', sheetId)
@@ -180,7 +180,7 @@ app.get('/api/sheets/:sheetId', async (req, res) => {
 app.get('/api/sheets/:sheetId/ratings', async (req, res) => {
   try {
     const { sheetId } = req.params;
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await supabase
       .from('ratings')
       .select('*')
       .eq('sheet_id', sheetId);
@@ -221,7 +221,7 @@ app.post('/api/sheets/:sheetId/ratings', async (req, res) => {
 app.get('/api/sheets/:sheetId/comments', async (req, res) => {
   try {
     const { sheetId } = req.params;
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await supabase
       .from('comments')
       .select('*')
       .eq('sheet_id', sheetId)
