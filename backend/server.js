@@ -9,9 +9,9 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 // Initialize Supabase
-const supabaseUrl = 'https://duuebhwxgqnklfwqrnon.supabase.co';
-const supabaseKey = 'sb_publishable_r5Ifong7uapdREynXDoWfQ_MFwoF6YG';
-const supabaseServiceKey = 'sb_service_r5Ifong7uapdREynXDoWfQ_MFwoF6YG';
+const supabaseUrl = process.env.SUPABASE_URL;
+const supabaseKey = process.env.SUPABASE_ANON_KEY;
+const supabaseServiceKey = process.env.SUPABASE_SERVICE_KEY;
 const supabase = createClient(supabaseUrl, supabaseKey);
 const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey || supabaseKey);
 const storageBucket = process.env.SUPABASE_STORAGE_BUCKET || 'sheet-music';
@@ -57,7 +57,7 @@ app.get('/health', (req, res) => {
 app.get('/api/users/:userId/stats', async (req, res) => {
   try {
     const { userId } = req.params;
-    const { data, error } = await supabase
+    const { data, error } = await supabaseAdmin
       .from('user_stats')
       .select('*')
       .eq('user_id', userId)
@@ -75,7 +75,7 @@ app.post('/api/users/:userId/stats', async (req, res) => {
     const { userId } = req.params;
     const { total_sheets, total_ratings, total_comments } = req.body;
 
-    const { data, error } = await supabase
+    const { data, error } = await supabaseAdmin
       .from('user_stats')
       .upsert(
         {
@@ -100,7 +100,7 @@ app.post('/api/users/:userId/stats', async (req, res) => {
 app.get('/api/sheets', async (req, res) => {
   try {
     const { userId } = req.query;
-    let query = supabase.from('sheets').select('*');
+    let query = supabaseAdmin.from('sheets').select('*');
 
     if (userId) {
       query = query.eq('user_id', userId);
@@ -124,7 +124,7 @@ app.post('/api/sheets', async (req, res) => {
   try {
     const { user_id, title, content, file_url } = req.body;
 
-    const { data, error } = await supabase
+    const { data, error } = await supabaseAdmin
       .from('sheets')
       .insert([
         {
@@ -147,7 +147,7 @@ app.post('/api/sheets', async (req, res) => {
 app.get('/api/sheets/:sheetId', async (req, res) => {
   try {
     const { sheetId } = req.params;
-    const { data, error } = await supabase
+    const { data, error } = await supabaseAdmin
       .from('sheets')
       .select('*')
       .eq('id', sheetId)
@@ -168,7 +168,7 @@ app.get('/api/sheets/:sheetId', async (req, res) => {
 app.get('/api/sheets/:sheetId/ratings', async (req, res) => {
   try {
     const { sheetId } = req.params;
-    const { data, error } = await supabase
+    const { data, error } = await supabaseAdmin
       .from('ratings')
       .select('*')
       .eq('sheet_id', sheetId);
@@ -185,7 +185,7 @@ app.post('/api/sheets/:sheetId/ratings', async (req, res) => {
     const { sheetId } = req.params;
     const { user_id, rating_value, comment } = req.body;
 
-    const { data, error } = await supabase
+    const { data, error } = await supabaseAdmin
       .from('ratings')
       .insert([
         {
@@ -209,7 +209,7 @@ app.post('/api/sheets/:sheetId/ratings', async (req, res) => {
 app.get('/api/sheets/:sheetId/comments', async (req, res) => {
   try {
     const { sheetId } = req.params;
-    const { data, error } = await supabase
+    const { data, error } = await supabaseAdmin
       .from('comments')
       .select('*')
       .eq('sheet_id', sheetId)
@@ -227,7 +227,7 @@ app.post('/api/sheets/:sheetId/comments', async (req, res) => {
     const { sheetId } = req.params;
     const { user_id, content } = req.body;
 
-    const { data, error } = await supabase
+    const { data, error } = await supabaseAdmin
       .from('comments')
       .insert([
         {
