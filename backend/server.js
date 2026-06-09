@@ -1,0 +1,257 @@
+import express from 'express';
+import cors from 'cors';
+import dotenv from 'dotenv';
+import { createClient } from '@supabase/supabase-js';
+
+dotenv.config();
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+
+// Initialize Supabase
+const supabaseUrl = 'https://duuebhwxgqnklfwqrnon.supabase.co';
+const supabaseKey = 'sb_publishable_r5Ifong7uapdREynXDoWfQ_MFwoF6YG';
+const supabaseServiceKey = 'sb_service_r5Ifong7uapdREynXDoWfQ_MFwoF6YG';
+const supabase = createClient(supabaseUrl, supabaseKey);
+const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey || supabaseKey);
+const storageBucket = process.env.SUPABASE_STORAGE_BUCKET || 'sheet-music';
+
+const parseStoragePath = (fileUrl) => {
+  if (!fileUrl) return null;
+  const match = fileUrl.match(/storage\/v1\/object\/public\/([^\/]+)\/(.+)$/);
+  if (!match) return null;
+  return {
+    bucket: match[1],
+    path: match[2]
+  };
+};
+
+const getSignedUrl = async (fileUrl) => {
+  if (!fileUrl) return null;
+  const storagePath = parseStoragePath(fileUrl);
+  if (!storagePath) {
+    return fileUrl;
+  }
+  const bucket = storagePath.bucket || storageBucket;
+  const { data, error } = await supabaseAdmin.storage.from(bucket).createSignedUrl(storagePath.path, 60 * 60);
+  if (error || !data?.signedUrl) {
+    return fileUrl;
+  }
+  return data.signedUrl;
+};
+
+if (!supabaseServiceKey) {
+  console.warn('SUPABASE_SERVICE_KEY is not set. Signed URLs may not be generated correctly.');
+}
+
+// Middleware
+app.use(cors());
+app.use(express.json());
+
+// Health check endpoint
+app.get('/health', (req, res) => {
+  res.json({ status: 'OK', message: 'Backend is running' });
+});
+
+// ===== USER STATS ENDPOINTS =====
+app.get('/api/users/:userId/stats', async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const { data, error } = await supabase
+      .from('user_stats')
+      .select('*')
+      .eq('user_id', userId)
+      .single();
+
+    if (error) throw error;
+    res.json(data);
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
+app.post('/api/users/:userId/stats', async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const { total_sheets, total_ratings, total_comments } = req.body;
+
+    const { data, error } = await supabase
+      .from('user_stats')
+      .upsert(
+        {
+          user_id: userId,
+          total_sheets: total_sheets || 0,
+          total_ratings: total_ratings || 0,
+          total_comments: total_comments || 0,
+          updated_at: new Date()
+        },
+        { onConflict: 'user_id' }
+      )
+      .select();
+
+    if (error) throw error;
+    res.json(data[0]);
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
+// ===== SHEETS ENDPOINTS =====
+app.get('/api/sheets', async (req, res) => {
+  try {
+    const { userId } = req.query;
+    let query = supabase.from('sheets').select('*');
+
+    if (userId) {
+      query = query.eq('user_id', userId);
+    }
+
+    const { data, error } = await query.order('created_at', { ascending: false });
+    if (error) throw error;
+    const sheets = await Promise.all(
+      data.map(async (sheet) => ({
+        ...sheet,
+        download_url: await getSignedUrl(sheet.file_url)
+      }))
+    );
+    res.json(sheets);
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
+app.post('/api/sheets', async (req, res) => {
+  try {
+    const { user_id, title, content, file_url } = req.body;
+
+    const { data, error } = await supabase
+      .from('sheets')
+      .insert([
+        {
+          user_id,
+          title,
+          content,
+          file_url,
+          created_at: new Date()
+        }
+      ])
+      .select();
+
+    if (error) throw error;
+    res.json(data[0]);
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
+app.get('/api/sheets/:sheetId', async (req, res) => {
+  try {
+    const { sheetId } = req.params;
+    const { data, error } = await supabase
+      .from('sheets')
+      .select('*')
+      .eq('id', sheetId)
+      .single();
+
+    if (error) throw error;
+    const sheet = {
+      ...data,
+      download_url: await getSignedUrl(data.file_url)
+    };
+    res.json(sheet);
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
+// ===== RATINGS ENDPOINTS =====
+app.get('/api/sheets/:sheetId/ratings', async (req, res) => {
+  try {
+    const { sheetId } = req.params;
+    const { data, error } = await supabase
+      .from('ratings')
+      .select('*')
+      .eq('sheet_id', sheetId);
+
+    if (error) throw error;
+    res.json(data);
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
+app.post('/api/sheets/:sheetId/ratings', async (req, res) => {
+  try {
+    const { sheetId } = req.params;
+    const { user_id, rating_value, comment } = req.body;
+
+    const { data, error } = await supabase
+      .from('ratings')
+      .insert([
+        {
+          sheet_id: sheetId,
+          user_id,
+          rating_value,
+          comment,
+          created_at: new Date()
+        }
+      ])
+      .select();
+
+    if (error) throw error;
+    res.json(data[0]);
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
+// ===== COMMENTS ENDPOINTS =====
+app.get('/api/sheets/:sheetId/comments', async (req, res) => {
+  try {
+    const { sheetId } = req.params;
+    const { data, error } = await supabase
+      .from('comments')
+      .select('*')
+      .eq('sheet_id', sheetId)
+      .order('created_at', { ascending: false });
+
+    if (error) throw error;
+    res.json(data);
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
+app.post('/api/sheets/:sheetId/comments', async (req, res) => {
+  try {
+    const { sheetId } = req.params;
+    const { user_id, content } = req.body;
+
+    const { data, error } = await supabase
+      .from('comments')
+      .insert([
+        {
+          sheet_id: sheetId,
+          user_id,
+          content,
+          created_at: new Date()
+        }
+      ])
+      .select();
+
+    if (error) throw error;
+    res.json(data[0]);
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
+// Error handling middleware
+app.use((err, req, res, next) => {
+  console.error(err.stack);
+  res.status(500).json({ error: 'Internal server error' });
+});
+
+app.listen(PORT, () => {
+  console.log(`Server running on http://localhost:${PORT}`);
+});

@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Lubimy Czytać Nuty</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body onload="SiteLoaded()">
+    <section id="kontrolki">
+        <table>
+            <tr>
+                <td id="Home" onclick="Home()"><section>Home</section></td>
+                <td id="Catalog" onclick="Catalog()"><section>Catalog</section></td>
+                <td id="AboutUS" onclick="AboutUS()"><section>About Us</section></td>
+                <td id="Contact" onclick="Contact()"><section>Contact</section></td>
+                <td id="Notifications" onclick="ShowNotifications()"><section>Notifications</section></td>
+                <td id="LoginReg" onclick="Login()"><section>Login</section></td>
+                <td id="Logout" onclick="Logout()"><section>Logout</section></td>
+                <td id="DevPanel" onclick="showDeveloperPanel()"><section>Dev Panel</section></td>
+                <td id="Profile" onclick="Profile()"><section><img src="Reference/profiledefault.png" alt="Profile" id="profileImg"><div id="NavProfileName">Profile</div></section></td>
+            </tr>
+        </table>
+    </section>
+
+    <div id="HomeContent">
+        <h1>Welcome to My Lubimy Czytać Nuty!</h1>
+        <p id="HomeMessage">Browse the catalog, upload sheet music, and enjoy the score library.</p>
+        <div id="HomeHighlights"></div>
+    </div>
+
+    <div id="CatalogContent">
+        <h1>Catalog</h1>
+        <button type="button" id="UploadPanelToggle" onclick="toggleUploadSection()">Open Upload / Edit Panel</button>
+        <section id="CatalogUpload" class="hidden-panel">
+            <h2>Upload Sheet Music</h2>
+            <div>
+                <label for="sheetTitle">Title:</label>
+                <input type="text" id="sheetTitle" placeholder="Piece title">
+            </div>
+            <div>
+                <label for="sheetComposer">Composer:</label>
+                <input type="text" id="sheetComposer" placeholder="Composer name">
+            </div>
+            <div>
+                <label for="sheetSubtitle">Subtitle:</label>
+                <input type="text" id="sheetSubtitle" placeholder="Optional subtitle">
+            </div>
+            <div>
+                <label for="sheetGenre">Genre:</label>
+                <input type="text" id="sheetGenre" placeholder="Genre (e.g. Classical, Jazz, Pop)">
+            </div>
+            <div>
+                <label for="sheetDescription">Description / notes:</label>
+                <textarea id="sheetDescription" rows="3" placeholder="Optional description or performance notes"></textarea>
+            </div>
+            <div>
+                <label for="sheetFile">PDF file:</label>
+                <input type="file" id="sheetFile" accept="application/pdf">
+            </div>
+            <button type="button" onclick="addSheetMusic()">Upload Sheet Music</button>
+            <p id="UploadStatus"></p>
+        </section>
+        <section id="CatalogFilters">
+            <h2>Filter Catalog</h2>
+            <div>
+                <label for="filterTitle">Title:</label>
+                <input type="text" id="filterTitle" placeholder="Filter by title" oninput="renderCatalog()">
+            </div>
+            <div>
+                <label for="filterComposer">Composer:</label>
+                <input type="text" id="filterComposer" placeholder="Filter by composer" oninput="renderCatalog()">
+            </div>
+            <div>
+                <label for="filterGenre">Genre:</label>
+                <input type="text" id="filterGenre" placeholder="Filter by genre" oninput="renderCatalog()">
+            </div>
+            <div>
+                <button type="button" onclick="clearCatalogFilters()">Clear filters</button>
+            </div>
+        </section>
+        <section id="CatalogList"></section>
+        <section id="CatalogUserProfile" class="hidden-panel"></section>
+        <section id="SheetMusicViewer">
+            <button type="button" onclick="closeSheetMusicViewer()">Back to Catalog</button>
+            <h2 id="ViewerTitle"></h2>
+            <p id="ViewerMeta"></p>
+            <div id="ViewerDescription"></div>
+            <iframe id="ViewerPdf" title="Sheet music viewer"></iframe>
+            <section id="ViewerComments"></section>
+            <section id="ViewerRating"></section>
+            <button type="button" id="ViewerEditToggle" class="hidden-panel" onclick="toggleViewerEditSection()">Show edit panel</button>
+            <section id="ViewerEdit" class="hidden-panel"></section>
+        </section>
+    </div>
+
+    <div id="AboutUSContent">
+        <h1>About Us</h1>
+        <p>My Lubimy Czytać Nuty is a community library for sheet music lovers. Upload, browse, comment, and rate your favorite scores.</p>
+        <p>Our mission is to help musicians find and share digital sheet music in a friendly, user-driven catalog.</p>
+    </div>
+
+    <div id="ContactContent">
+        <h1>Contact</h1>
+        <p>If you have questions or want to share feedback, use the form below.</p>
+        <div>
+            <label for="contactName">Name:</label>
+            <input type="text" id="contactName" placeholder="Your name">
+        </div>
+        <div>
+            <label for="contactEmail">Email:</label>
+            <input type="email" id="contactEmail" placeholder="Your email">
+        </div>
+        <div>
+            <label for="contactMessage">Message:</label>
+            <textarea id="contactMessage" rows="5" placeholder="Your message"></textarea>
+        </div>
+        <button type="button" onclick="submitContact()">Send Message</button>
+        <p id="ContactStatus"></p>
+    </div>
+
+    <div id="NotificationsContent">
+        <h1>Notifications</h1>
+        <div id="NotificationList"></div>
+        <button type="button" onclick="Home()">Back to Home</button>
+    </div>
+
+    <div id="DeveloperContent">
+        <h1>Developer Panel</h1>
+        <p id="DevOutput">Developer mode inactive.</p>
+        <div>
+            <label for="DevUsername">Username:</label>
+            <input type="text" id="DevUsername" placeholder="username">
+        </div>
+        <div>
+            <label for="DevMessage">Notification:</label>
+            <input type="text" id="DevMessage" placeholder="message to users">
+        </div>
+        <button type="button" onclick="banUser()">Ban user</button>
+        <button type="button" onclick="unbanUser()">Unban user</button>
+        <button type="button" onclick="showBannedUsers()">Show banned users</button>
+        <button type="button" onclick="notifyUsers()">Notify users</button>
+        <button type="button" onclick="clearNotifications()">Clear notifications</button>
+        <button type="button" onclick="showDevUserStats()">Show user stats</button>
+        <button type="button" onclick="clearAllUsers()">Clear all users</button>
+        <button type="button" onclick="Home()">Back to Home</button>
+    </div>
+
+    <div id="ProfileContent">
+        <h1>My Profile</h1>
+        <p id="ProfileStatus"></p>
+        <section id="ProfileStats"></section>
+        <div>
+            <strong>Username:</strong> <span id="ProfileUsername"></span>
+        </div>
+        <div>
+            <strong>IP address:</strong> <span id="ProfileIP"></span>
+        </div>
+        <div>
+            <strong>Last login:</strong> <span id="ProfileLastLogin"></span>
+        </div>
+        <div>
+            <label for="profileCurrentPassword">Current password:</label>
+            <input type="password" id="profileCurrentPassword" placeholder="Enter current password">
+        </div>
+        <div>
+            <label for="profileNewPassword">New password:</label>
+            <input type="password" id="profileNewPassword" placeholder="Leave blank to keep current password">
+        </div>
+        <div>
+            <label for="profileConfirmNewPassword">Confirm new password:</label>
+            <input type="password" id="profileConfirmNewPassword" placeholder="Repeat new password">
+        </div>
+        <button type="button" onclick="saveProfileChanges()">Save Profile</button>
+
+        <section id="ProfileAvatarEditor">
+            <h2>Edit Profile Image</h2>
+            <div class="profile-avatar-panel">
+                <img id="ProfileAvatarPreview" src="Reference/profiledefault.png" alt="Profile avatar preview">
+                <div>
+                    <label for="profileAvatarFile">Choose a new avatar:</label>
+                    <input type="file" id="profileAvatarFile" accept="image/*" onchange="previewProfileAvatar(event)">
+                    <button type="button" onclick="saveProfileAvatar()">Save Avatar</button>
+                    <p id="ProfileAvatarStatus"></p>
+                </div>
+            </div>
+        </section>
+
+        <section id="CommunityUsers">
+            <h2>Community Members</h2>
+            <div id="CommunityList">Loading community members...</div>
+        </section>
+
+        <section id="InboxSection">
+            <h2>Inbox</h2>
+            <div id="InboxList">Loading your messages...</div>
+        </section>
+
+        <section id="OtherUserProfile" class="hidden-panel"></section>
+
+        <button type="button" onclick="Home()">Back to Home</button>
+    </div>
+
+    <div id="LoginRegContent">
+        <h1>Login / Register</h1>
+        <div>
+            <button id="loginBtn" onclick="showLoginForm()">Login</button>
+            <button id="registerBtn" onclick="showRegisterForm()">Register</button>
+        </div>
+        <div id="LoginForm">
+            <form>
+                <label for="email">Email:</label>
+                <input type="email" id="email" name="email" required>
+                <label for="password">Password:</label>
+                <input type="password" id="password" name="password" required>
+                <button type="button" onclick="submitLog()">Login</button>
+                <p id="LoginStatus"></p>
+            </form>
+        </div>
+        <div id="RegisterForm">
+            <form>
+                <label for="newEmail">Email:</label>
+                <input type="email" id="newEmail" name="newEmail" required>
+                <label for="newPassword">Password:</label>
+                <input type="password" id="newPassword" name="newPassword" required>
+                <label for="confirmPassword">Confirm Password:</label>
+                <input type="password" id="confirmPassword" name="confirmPassword" required>
+                <button type="button" onclick="submitReg()">Register</button>
+            </form>
+        </div>
+    </div>
+</body>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js/dist/umd/supabase.min.js"></script>
+<script src="script.js" rel="script"></script>
+</html>

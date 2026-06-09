@@ -1,0 +1,445 @@
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background: linear-gradient(135deg, #f4f7fb 0%, #d7e2ef 100%);
+    color: #222;
+}
+
+#kontrolki {
+    background: #203547;
+    color: #f7f7f7;
+    padding: 8px 16px;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.12);
+    position: sticky;
+    top: 0;
+    z-index: 10;
+}
+
+#kontrolki table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+#kontrolki td {
+    padding: 8px 6px;
+    width: auto;
+}
+
+#kontrolki td section {
+    display: block;
+    text-align: center;
+    padding: 10px 16px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: transform 0.18s ease, background 0.18s ease;
+    background: #2d425d;
+    color: #fff;
+}
+
+#kontrolki td:hover section,
+#kontrolki td:focus section {
+    background: #4b6b94;
+    transform: translateY(-1px);
+}
+
+#kontrolki td#Logout section,
+#kontrolki td#DevPanel section,
+#Profile section {
+    background: #4d7b9d;
+}
+
+#Profile section {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+
+#Profile section:hover {
+    background: #628bae;
+}
+
+#NavProfileName {
+    color: #fff;
+    font-size: 0.82rem;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    max-width: 85px;
+}
+
+#profileImg {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 2px solid #fff;
+}
+
+#HomeContent,
+#CatalogContent,
+#AboutUSContent,
+#ContactContent,
+#NotificationsContent,
+#DeveloperContent,
+#ProfileContent,
+#LoginRegContent,
+#SheetMusicViewer,
+#LoginForm,
+#RegisterForm {
+    padding: 22px;
+    max-width: 1080px;
+    margin: 16px auto;
+    display: none;
+    background: rgba(255, 255, 255, 0.92);
+    border-radius: 18px;
+    border: 1px solid rgba(125, 143, 172, 0.35);
+    box-shadow: 0 14px 35px rgba(22, 44, 79, 0.08);
+}
+
+#HomeContent {
+    display: block;
+}
+
+h1,
+h2 {
+    margin-top: 0;
+    color: #1f3859;
+}
+
+p,
+label,
+input,
+textarea,
+button {
+    font-family: inherit;
+}
+
+section {
+    margin-top: 18px;
+    padding: 16px;
+    border-radius: 16px;
+    background: #f4f8ff;
+    border: 1px solid rgba(128, 154, 196, 0.22);
+}
+
+section#CatalogUpload,
+section#CatalogFilters,
+section#CatalogList,
+section#ViewerComments,
+section#ViewerRating,
+section#ViewerEdit,
+section#ProfileAvatarEditor {
+    background: #ffffff;
+}
+
+label {
+    display: block;
+    margin-bottom: 6px;
+    color: #41506b;
+}
+
+input[type="text"],
+input[type="password"],
+input[type="email"],
+input[type="file"],
+textarea {
+    width: 100%;
+    padding: 10px 12px;
+    margin-bottom: 14px;
+    border: 1px solid #b8c4d6;
+    border-radius: 12px;
+    background: #f9fbff;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+input:focus,
+textarea:focus {
+    outline: none;
+    border-color: #6f8dc3;
+    box-shadow: 0 0 0 4px rgba(111, 141, 195, 0.12);
+}
+
+button {
+    display: inline-block;
+    padding: 10px 18px;
+    margin: 6px 4px 0 0;
+    border: none;
+    border-radius: 12px;
+    background: #315b9f;
+    color: #fff;
+    cursor: pointer;
+    transition: background 0.18s ease, transform 0.18s ease;
+}
+
+button:hover {
+    background: #4375c0;
+    transform: translateY(-1px);
+}
+
+button[type="button"] {
+    min-width: 120px;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+table th,
+table td {
+    padding: 12px 10px;
+    border: 1px solid #dbe0e8;
+}
+
+table th {
+    background: #edf2f8;
+    text-align: left;
+}
+
+#ViewerPdf {
+    width: 100%;
+    min-height: 500px;
+    border: 1px solid #c3cad6;
+    border-radius: 12px;
+}
+
+.home-summary,
+.profile-stats {
+    margin-top: 18px;
+    padding: 16px;
+    border: 1px solid #dbe0e8;
+    border-radius: 12px;
+    background: #f7f9fc;
+}
+
+.home-summary ul,
+.other-user-profile ul {
+    margin: 10px 0 0 18px;
+}
+
+.community-user-card,
+.message-item,
+.other-user-profile {
+    background: #ffffff;
+    border: 1px solid #dbe0e8;
+    border-radius: 10px;
+    padding: 12px;
+    margin-bottom: 12px;
+}
+
+.community-user-card button,
+.other-user-profile button {
+    margin-top: 10px;
+}
+
+.profile-avatar-panel {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 18px;
+    align-items: center;
+}
+
+#ProfileAvatarPreview {
+    width: 120px;
+    height: 120px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 2px solid #c3cad6;
+}
+
+#ProfileAvatarStatus {
+    color: #2f6b1a;
+    font-size: 0.95rem;
+    margin-top: 6px;
+}
+
+.hidden-panel {
+    display: none;
+}
+
+#UploadPanelToggle,
+#ViewerEditToggle,
+.uploader-link {
+    display: inline-block;
+    margin: 14px 0;
+    padding: 10px 16px;
+    background: #5c7cb3;
+    border: none;
+    border-radius: 12px;
+    color: #fff;
+    cursor: pointer;
+}
+
+.uploader-link {
+    padding: 6px 10px;
+    font-size: 0.95rem;
+    background: transparent;
+    color: #4271b8;
+    text-decoration: underline;
+    border-radius: 6px;
+}
+
+.uploader-link:hover {
+    color: #1f4d8d;
+}
+
+#UploadPanelToggle:hover,
+#ViewerEditToggle:hover {
+    background: #4375c0;
+}
+
+#Profile {
+    display: none;
+}
+
+#Logout {
+    display: none;
+}
+
+#DevPanel {
+    display: none;
+}
+
+#NotificationList ul {
+    padding-left: 20px;
+}
+
+@media (max-width: 900px) {
+    #kontrolki table,
+    #kontrolki tr,
+    #kontrolki td {
+        display: block;
+        width: 100%;
+    }
+
+    #kontrolki td {
+        margin-bottom: 10px;
+    }
+
+    #HomeContent,
+    #CatalogContent,
+    #AboutUSContent,
+    #ContactContent,
+    #NotificationsContent,
+    #DeveloperContent,
+    #ProfileContent,
+    #LoginRegContent,
+    #SheetMusicViewer,
+    #LoginForm,
+    #RegisterForm {
+        padding: 16px;
+        margin: 12px auto;
+    }
+
+    section {
+        padding: 14px;
+    }
+
+    input[type="text"],
+    input[type="password"],
+    input[type="email"],
+    input[type="file"],
+    textarea,
+    button {
+        font-size: 0.95rem;
+    }
+
+    button[type="button"],
+    #UploadPanelToggle,
+    #ViewerEditToggle,
+    .uploader-link {
+        width: 100%;
+        box-sizing: border-box;
+        min-width: auto;
+    }
+
+    table th,
+    table td {
+        padding: 10px 8px;
+    }
+
+    #ViewerPdf {
+        min-height: 360px;
+    }
+
+    .profile-avatar-panel {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    #NavProfileName {
+        max-width: 100%;
+    }
+}
+
+@media (max-width: 600px) {
+    #kontrolki td section {
+        padding: 12px 10px;
+        font-size: 0.92rem;
+    }
+
+    #HomeContent,
+    #CatalogContent,
+    #AboutUSContent,
+    #ContactContent,
+    #NotificationsContent,
+    #DeveloperContent,
+    #ProfileContent,
+    #LoginRegContent,
+    #SheetMusicViewer {
+        padding: 14px;
+    }
+
+    section {
+        padding: 12px;
+    }
+
+    input[type="text"],
+    input[type="password"],
+    input[type="email"],
+    input[type="file"],
+    textarea,
+    button {
+        padding: 10px 12px;
+    }
+
+    .profile-avatar-panel {
+        gap: 12px;
+    }
+
+    .community-user-card,
+    .message-item,
+    .other-user-profile {
+        padding: 10px;
+    }
+}
+
+@media (max-width: 420px) {
+    #kontrolki td section {
+        padding: 10px 8px;
+    }
+
+    #profileImg {
+        width: 36px;
+        height: 36px;
+    }
+
+    #NavProfileName {
+        font-size: 0.78rem;
+    }
+
+    table th,
+    table td {
+        padding: 8px 6px;
+    }
+
+    #ViewerPdf {
+        min-height: 280px;
+    }
+}
