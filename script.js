@@ -293,9 +293,15 @@ async function fetchSheetWithDetails(sheetId) {
         if (!sheet) {
             throw new Error('Sheet data empty');
         }
+        const item = normalizeSheetItem(sheet);
+        // Skip comment/rating API calls for storage-only items (no database rows)
+        if (item.isStorageOnly) {
+            item.comments = [];
+            item.ratings = [];
+            return item;
+        }
         const comments = await getComments(sheetId);
         const ratings = await getRatings(sheetId);
-        const item = normalizeSheetItem(sheet);
         item.comments = Array.isArray(comments)
             ? comments.map(comment => ({
                 user: comment.user_id || comment.user || 'Unknown',

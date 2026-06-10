@@ -320,6 +320,10 @@ app.get('/api/sheets/:sheetId', async (req, res) => {
 app.get('/api/sheets/:sheetId/ratings', async (req, res) => {
   try {
     const { sheetId } = req.params;
+    // Storage-only items have no database rows, return empty array
+    if (typeof sheetId === 'string' && sheetId.startsWith('storage-')) {
+      return res.json([]);
+    }
     const { data, error } = await supabase
       .from('ratings')
       .select('*')
@@ -361,6 +365,10 @@ app.post('/api/sheets/:sheetId/ratings', async (req, res) => {
 app.get('/api/sheets/:sheetId/comments', async (req, res) => {
   try {
     const { sheetId } = req.params;
+    // Storage-only items have no database rows, return empty array
+    if (typeof sheetId === 'string' && sheetId.startsWith('storage-')) {
+      return res.json([]);
+    }
     const { data, error } = await supabase
       .from('comments')
       .select('*')
