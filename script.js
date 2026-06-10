@@ -8,6 +8,7 @@ var isUserLoggedIn = false; // New variable to track login status
 var currentUserData = null;
 var isDeveloper = false;
 var currentSheetMusicId = null;
+var currentSheetMusicItem = null;
 const DEVELOPER_USERNAME = "Andrii_Gyrya";
 const DEVELOPER_PASSWORD = "devpass";
 
@@ -312,7 +313,11 @@ async function fetchSheetWithDetails(sheetId) {
         return item;
     } catch (error) {
         console.warn('Backend sheet load failed:', error);
-        return getSheetMusicLibrary().find(entry => entry.id === sheetId) || null;
+        const fallbackItem = getSheetMusicLibrary().find(entry => entry.id === sheetId) || null;
+        if (fallbackItem) {
+            fallbackItem.isLocalFallback = true;
+        }
+        return fallbackItem;
     }
 }
 
@@ -1227,6 +1232,7 @@ async function showSheetMusicViewer(id) {
         return;
     }
     currentSheetMusicId = id;
+    currentSheetMusicItem = item;
     document.getElementById("HomeContent").style.display = "none";
     document.getElementById("CatalogContent").style.display = "block";
     document.getElementById("CatalogList").style.display = "none";
@@ -1241,6 +1247,7 @@ async function showSheetMusicViewer(id) {
 
 function closeSheetMusicViewer() {
     currentSheetMusicId = null;
+    currentSheetMusicItem = null;
     document.getElementById("SheetMusicViewer").style.display = "none";
     document.getElementById("CatalogList").style.display = "block";
     renderCatalog();
@@ -1275,21 +1282,29 @@ function renderSheetMusicViewer(item) {
         });
     }
     commentsHtml.appendChild(commentsList);
-    if (isUserLoggedIn) {
+    if (item.isLocalFallback) {
+        const note = document.createElement("p");
+        note.style.color = "#a00";
+        note.innerText = "This entry is local sample data only. Comments and ratings are not available for local fallback items.";
+        commentsHtml.appendChild(note);
+    } else if (isUserLoggedIn) {
         const commentBox = document.createElement("div");
-        commentBox.innerHTML = `<textarea id="CommentText" rows="3" placeholder="Write your comment..."></textarea><br><button type=\"button\" onclick=\"submitComment()\">Add Comment</button>`;
+        commentBox.innerHTML = `<textarea id="CommentText" rows="3" placeholder="Write your comment..."></textarea><br><button type="button" onclick="submitComment()">Add Comment</button>`;
         commentsHtml.appendChild(commentBox);
     }
     commentsSection.innerHTML = "";
+    commentsSection.appendChild(commentsHtml);
     commentsSection.appendChild(commentsHtml);
 
     const ratingSection = document.getElementById("ViewerRating");
     const averageRating = item.ratings.length > 0
         ? (item.ratings.reduce((sum, r) => sum + r.value, 0) / item.ratings.length).toFixed(1)
         : item.average_rating ? parseFloat(item.average_rating).toFixed(1) : "Not rated yet";
-    let ratingHtml = `<h3>Rating</h3><p>Average: ${averageRating}</p>`;
-    if (isUserLoggedIn) {
-        ratingHtml += `<label for=\"RatingValue\">Your rating:</label> <select id=\"RatingValue\"><option value=\"1\">1</option><option value=\"2\">2</option><option value=\"3\">3</option><option value=\"4\">4</option><option value=\"5\">5</option></select> <button type=\"button\" onclick=\"submitRating()\">Rate</button>`;
+        let ratingHtml = `<h3>Rating</h3><p>Average: ${averageRating}</p>`;
+    if (item.isLocalFallback) {
+        ratingHtml += `<p style="color:#a00">This entry is local sample data only. Ratings are not available for local fallback items.</p>`;
+    } else if (isUserLoggedIn) {
+        ratingHtml += `<label for="RatingValue">Your rating:</label> <select id="RatingValue"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option></select> <button type="button" onclick="submitRating()">Rate</button>`;
     }
     ratingSection.innerHTML = ratingHtml;
 
@@ -1410,6 +1425,9 @@ async function submitComment() {
         return;
     }
     try {
+        if (currentSheetMusicItem?.isLocalFallback) {
+            throw new Error('Comments are not available for local fallback items.');
+        }
         const result = await addComment(currentSheetMusicId, currentUserData.id, commentText);
         if (result?.error) {
             throw new Error(result.error);
@@ -1435,6 +1453,9 @@ async function submitRating() {
         return;
     }
     try {
+        if (currentSheetMusicItem?.isLocalFallback) {
+            throw new Error('Ratings are not available for local fallback items.');
+        }
         const result = await addRating(currentSheetMusicId, currentUserData.id, ratingValue);
         if (result?.error) {
             throw new Error(result.error);
