@@ -1282,7 +1282,7 @@ function renderSheetMusicViewer(item) {
         });
     }
     commentsHtml.appendChild(commentsList);
-    if (item.isLocalFallback) {
+    if (item.isLocalFallback || item.isStorageOnly) {
         const note = document.createElement("p");
         note.style.color = "#a00";
         note.innerText = "This entry is local sample data only. Comments and ratings are not available for local fallback items.";
@@ -1301,7 +1301,7 @@ function renderSheetMusicViewer(item) {
         ? (item.ratings.reduce((sum, r) => sum + r.value, 0) / item.ratings.length).toFixed(1)
         : item.average_rating ? parseFloat(item.average_rating).toFixed(1) : "Not rated yet";
         let ratingHtml = `<h3>Rating</h3><p>Average: ${averageRating}</p>`;
-    if (item.isLocalFallback) {
+    if (item.isLocalFallback || item.isStorageOnly) {
         ratingHtml += `<p style="color:#a00">This entry is local sample data only. Ratings are not available for local fallback items.</p>`;
     } else if (isUserLoggedIn) {
         ratingHtml += `<label for="RatingValue">Your rating:</label> <select id="RatingValue"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option></select> <button type="button" onclick="submitRating()">Rate</button>`;

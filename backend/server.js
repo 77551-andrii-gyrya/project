@@ -118,15 +118,79 @@ app.get('/api/sheets', async (req, res) => {
       query = query.eq('user_id', userId);
     }
 
-    const { data, error } = await query.order('created_at', { ascending: false });
-    if (error) throw error;
-    const sheets = await Promise.all(
-      data.map(async (sheet) => ({
+    const { data: dbData, error: dbError } = await query.order('created_at', { ascending: false });
+    if (dbError) throw dbError;
+    const dbSheets = dbData || [];
+
+    // Attach signed URLs for existing DB rows
+    const dbSheetsWithUrls = await Promise.all(
+      dbSheets.map(async (sheet) => ({
         ...sheet,
         download_url: await getSignedUrl(sheet.file_url)
       }))
     );
-    res.json(sheets);
+
+    // Also list any files that exist in storage but are NOT represented in the DB
+    let storageExtra = [];
+    try {
+      const listPrefix = 'sheets';
+      const { data: objects, error: listError } = await supabaseAdmin.storage.from(storageBucket).list(listPrefix, { limit: 1000 });
+      if (!listError && Array.isArray(objects)) {
+        // Build a set of filenames already referenced by DB rows
+        const referenced = new Set(dbSheets.map(s => {
+          try {
+            const parts = (s.file_url || '').split('/');
+            return parts[parts.length - 1];
+          } catch (e) { return null; }
+        }).filter(Boolean));
+
+        const extras = objects.filter(obj => !referenced.has(obj.name));
+        storageExtra = await Promise.all(extras.map(async (obj) => {
+          const filePath = `${listPrefix}/${obj.name}`;
+          let signed = null;
+          try {
+            const { data: signedData, error: signedErr } = await supabaseAdmin.storage.from(storageBucket).createSignedUrl(filePath, 60 * 60);
+            if (!signedErr && signedData?.signedUrl) signed = signedData.signedUrl;
+          } catch (e) {
+            signed = null;
+          }
+          // fallback to public url if signed missing
+          let publicUrl = null;
+          try {
+            const { data: pubData } = await supabaseAdmin.storage.from(storageBucket).getPublicUrl(filePath);
+            publicUrl = pubData?.publicUrl || null;
+          } catch (e) {
+            publicUrl = null;
+          }
+
+          return {
+            id: `storage-${obj.id || obj.name}`,
+            user_id: null,
+            title: obj.name,
+            content: '',
+            file_url: publicUrl || `storage://${storageBucket}/${filePath}`,
+            download_url: signed || publicUrl || `storage://${storageBucket}/${filePath}`,
+            rating_count: 0,
+            average_rating: 0,
+            created_at: obj.created_at || obj.updated_at || null,
+            isStorageOnly: true
+          };
+        }));
+      }
+    } catch (err) {
+      // ignore storage listing errors, we still return DB rows
+      console.warn('Storage listing failed', err?.message || err);
+    }
+
+    const combined = [...dbSheetsWithUrls, ...storageExtra];
+    // sort by created_at desc if possible
+    combined.sort((a, b) => {
+      const ta = a.created_at ? new Date(a.created_at).getTime() : 0;
+      const tb = b.created_at ? new Date(b.created_at).getTime() : 0;
+      return tb - ta;
+    });
+
+    res.json(combined);
   } catch (error) {
     res.status(400).json({ error: error.message });
   }
@@ -190,6 +254,47 @@ app.post('/api/storage/upload', async (req, res) => {
 app.get('/api/sheets/:sheetId', async (req, res) => {
   try {
     const { sheetId } = req.params;
+    // Support storage-only IDs (created by merged listing)
+    if (typeof sheetId === 'string' && sheetId.startsWith('storage-')) {
+      const key = sheetId.slice('storage-'.length);
+      try {
+        const listPrefix = 'sheets';
+        const { data: objects, error: listError } = await supabaseAdmin.storage.from(storageBucket).list(listPrefix, { limit: 1000 });
+        if (!listError && Array.isArray(objects)) {
+          const found = objects.find(o => (o.id && String(o.id) === key) || o.name === key);
+          if (found) {
+            const filePath = `${listPrefix}/${found.name}`;
+            let signed = null;
+            try {
+              const { data: signedData, error: signedErr } = await supabaseAdmin.storage.from(storageBucket).createSignedUrl(filePath, 60 * 60);
+              if (!signedErr && signedData?.signedUrl) signed = signedData.signedUrl;
+            } catch (e) { signed = null; }
+            let publicUrl = null;
+            try {
+              const { data: pubData } = await supabaseAdmin.storage.from(storageBucket).getPublicUrl(filePath);
+              publicUrl = pubData?.publicUrl || null;
+            } catch (e) { publicUrl = null; }
+
+            return res.json({
+              id: sheetId,
+              user_id: null,
+              title: found.name,
+              content: '',
+              file_url: publicUrl || `storage://${storageBucket}/${filePath}`,
+              download_url: signed || publicUrl || `storage://${storageBucket}/${filePath}`,
+              rating_count: 0,
+              average_rating: 0,
+              created_at: found.created_at || found.updated_at || null,
+              isStorageOnly: true
+            });
+          }
+        }
+      } catch (err) {
+        console.warn('Storage lookup failed', err?.message || err);
+      }
+      return res.status(404).json({ error: 'Sheet not found' });
+    }
+
     const { data, error } = await supabase
       .from('sheets')
       .select('*')
