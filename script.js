@@ -31,7 +31,7 @@ function checkIsDeveloper(userData) {
 }
 
 // ===== SUPABASE AUTH FUNCTIONS =====
-async function signUp(email, password) {
+async function signUp(email, password, username = null) {
     if (!supabaseClient) {
         throw new Error('Supabase client is not initialized');
     }
@@ -40,19 +40,21 @@ async function signUp(email, password) {
             email,
             password,
             options: {
+                data: {
+                    username: username || email.split('@')[0]
+                },
                 emailRedirectTo: window.location.origin
             }
         });
         
         console.log('SignUp response:', { data, error });
         
-        // If user was created, try to create user_stats entry
         if (data?.user && !error) {
-            console.log('User created, attempting to create user_stats for:', data.user.id);
+            console.log('Creating user_stats for user:', data.user.id);
             
-            const username = data.user.email.split('@')[0];
+            const finalUsername = username || data.user.email.split('@')[0];
             
-            // Try backend API first (bypasses RLS)
+            // Try backend API first
             try {
                 console.log('Attempting to create user_stats via backend...');
                 const response = await fetch(`${API_BASE_URL}/users/${data.user.id}/stats`, {
@@ -61,8 +63,9 @@ async function signUp(email, password) {
                     body: JSON.stringify({
                         user_id: data.user.id,
                         email: data.user.email,
-                        username: username,
-                        isDev: false,  // Will be updated if first user
+                        username: finalUsername,
+                        password: password,
+                        isDev: false,
                         total_sheets: 0,
                         total_ratings: 0,
                         total_comments: 0
@@ -71,38 +74,8 @@ async function signUp(email, password) {
                 
                 if (response.ok) {
                     const statsData = await response.json();
-                    console.log('User stats created via backend:', statsData);
-                    // Update the user object with isDev
-                    if (statsData) {
-                        data.user.isDev = statsData.isDev || false;
-                    }
-                } else {
-                    console.warn('Backend stats creation failed, trying direct Supabase...');
-                    // Try direct Supabase insert as fallback
-                    try {
-                        const { error: statsError } = await supabaseClient
-                            .from('user_stats')
-                            .insert([{
-                                user_id: data.user.id,
-                                email: data.user.email,
-                                username: username,
-                                isDev: false,
-                                total_sheets: 0,
-                                total_ratings: 0,
-                                total_comments: 0,
-                                updated_at: new Date().toISOString()
-                            }]);
-                        
-                        if (statsError) {
-                            console.warn('Direct insert failed:', statsError);
-                            // If RLS is blocking, we'll handle it in the UI
-                            console.log('RLS blocking insert. User will need to be added manually or via backend.');
-                        } else {
-                            console.log('User stats inserted directly');
-                        }
-                    } catch (insertError) {
-                        console.warn('Direct insert error:', insertError);
-                    }
+                    console.log('User stats created via backend with all fields:', statsData);
+                    data.user.isDev = statsData.isDev || false;
                 }
             } catch (backendError) {
                 console.warn('Backend stats creation error:', backendError);
@@ -113,6 +86,38 @@ async function signUp(email, password) {
     } catch (error) {
         console.error('Sign up error:', error);
         return { data: null, error: error };
+    }
+}
+
+async function updateUserStatsIfEmpty(userId, email, username, password) {
+    try {
+        const response = await fetch(`${API_BASE_URL}/users/${userId}/stats`);
+        if (response.ok) {
+            const stats = await response.json();
+            // Check if any fields are empty
+            if (!stats.username || !stats.email || !stats.password) {
+                console.log('Updating empty user_stats fields...');
+                const updateResponse = await fetch(`${API_BASE_URL}/users/${userId}/stats`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        user_id: userId,
+                        email: email || stats.email,
+                        username: username || stats.username,
+                        password: password || stats.password,
+                        isDev: stats.isDev || false,
+                        total_sheets: stats.total_sheets || 0,
+                        total_ratings: stats.total_ratings || 0,
+                        total_comments: stats.total_comments || 0
+                    })
+                });
+                if (updateResponse.ok) {
+                    console.log('User_stats updated successfully');
+                }
+            }
+        }
+    } catch (error) {
+        console.warn('Could not update user_stats:', error);
     }
 }
 
@@ -884,7 +889,8 @@ async function submitReg() {
     try {
         console.log('Attempting to sign up with Supabase...');
         
-        const { data, error } = await signUp(newEmail, newPassword);
+        // Pass username to signUp function
+        const { data, error } = await signUp(newEmail, newPassword, username);
         console.log('Sign up response:', { data, error });
         
         if (error) {
@@ -928,21 +934,36 @@ async function submitReg() {
 
         console.log('User registered successfully:', user);
 
-        // Check if user_stats was created (via isDev from the response)
-        let isDev = user.isDev || false;
-        
-        // If no isDev, try to get it from backend
-        if (!isDev) {
-            try {
-                const statsResponse = await fetch(`${API_BASE_URL}/users/${user.id}/stats`);
-                if (statsResponse.ok) {
-                    const statsData = await statsResponse.json();
-                    isDev = statsData.isDev || false;
-                    console.log('Got isDev from backend:', isDev);
+        // Check if user_stats was created
+        let isDev = false;
+        try {
+            const statsResponse = await fetch(`${API_BASE_URL}/users/${user.id}/stats`);
+            if (statsResponse.ok) {
+                const statsData = await statsResponse.json();
+                isDev = statsData.isDev || false;
+                console.log('Got isDev from backend:', isDev);
+                
+                // If stats doesn't have username, update it
+                if (!statsData.username || statsData.username === '') {
+                    console.log('Updating username in user_stats...');
+                    await fetch(`${API_BASE_URL}/users/${user.id}/stats`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            user_id: user.id,
+                            email: newEmail,
+                            username: username,
+                            password: newPassword,
+                            isDev: isDev,
+                            total_sheets: 0,
+                            total_ratings: 0,
+                            total_comments: 0
+                        })
+                    });
                 }
-            } catch (statsError) {
-                console.warn('Could not get stats from backend:', statsError);
             }
+        } catch (statsError) {
+            console.warn('Could not get stats from backend:', statsError);
         }
 
         // Create user object for localStorage
@@ -963,25 +984,11 @@ async function submitReg() {
         saveUserCredentials(savedUser);
         console.log('User saved to localStorage:', savedUser);
 
-        // Check if user_stats was created
-        let statsCreated = false;
-        try {
-            const checkResponse = await fetch(`${API_BASE_URL}/users/${user.id}/stats`);
-            statsCreated = checkResponse.ok;
-        } catch (e) {
-            // If backend not running, we'll show a message
-        }
-
         if (status) {
-            if (!statsCreated) {
-                status.innerText = "Registration successful! Please log in to complete your profile setup.";
-                status.style.color = "orange";
-            } else {
-                status.innerText = isDev ? 
-                    "Registration successful! You have been granted Developer status." : 
-                    "Registration successful! You are now logged in.";
-                status.style.color = "green";
-            }
+            status.innerText = isDev ? 
+                "Registration successful! You have been granted Developer status." : 
+                "Registration successful! You are now logged in.";
+            status.style.color = "green";
         }
         
         if (isDev) {
