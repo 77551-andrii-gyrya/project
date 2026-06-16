@@ -205,67 +205,59 @@ app.post('/api/users/:userId/stats', async (req, res) => {
 });
 
 // ===== SHEETS ENDPOINTS =====
-app.get('/api/sheets/:sheetId', async (req, res) => {
+app.post('/api/sheets', async (req, res) => {
     try {
-        const { sheetId } = req.params;
-        console.log('Fetching sheet with ID:', sheetId);
+        const { user_id, title, content, file_url } = req.body;
         
-        // First, try to find it in the database
-        const { data, error } = await supabase
+        console.log('Creating sheet:', { user_id, title, content, file_url });
+
+        const contentStr = typeof content === 'string' ? content : JSON.stringify(content || {});
+
+        const { data, error } = await supabaseAdmin
             .from('sheets')
-            .select('*')
-            .eq('id', sheetId)
-            .maybeSingle();
+            .insert([{
+                user_id: user_id,
+                title: title,
+                content: contentStr,
+                file_url: file_url,
+                created_at: new Date()
+            }])
+            .select();  // This ensures we get the inserted data back
 
         if (error) {
-            console.error('Database error:', error);
+            console.error('Supabase error:', error);
             return res.status(400).json({ error: error.message });
         }
         
-        if (!data) {
-            // If not found in database, check if it's a local ID
-            console.log('Sheet not found in database, checking local storage...');
-            
-            // Try to parse as number for local IDs
-            const localId = parseInt(sheetId);
-            if (!isNaN(localId)) {
-                // Check if it's a demo sheet
-                const demoSheets = getDemoSheets();
-                const demoSheet = demoSheets.find(s => s.id === sheetId);
-                if (demoSheet) {
-                    console.log('Found demo sheet:', demoSheet.title);
-                    return res.json(demoSheet);
-                }
-            }
-            
-            return res.status(404).json({ error: 'Sheet not found' });
-        }
+        console.log('Sheet created:', data);
         
-        // Add signed URL if file_url exists
-        let download_url = data.file_url;
-        if (data.file_url) {
+        // Return the full sheet data
+        if (data && data.length > 0) {
+            const sheet = data[0];
+            // Parse content to get metadata
+            let metadata = {};
             try {
-                const { data: signedData } = await supabase.storage
-                    .from('sheet-music')
-                    .createSignedUrl(data.file_url.split('/').pop(), 3600);
-                if (signedData?.signedUrl) {
-                    download_url = signedData.signedUrl;
-                }
+                metadata = JSON.parse(sheet.content || '{}');
             } catch (e) {
-                console.warn('Could not generate signed URL:', e);
+                metadata = { description: sheet.content };
             }
+            
+            res.json({
+                id: sheet.id,
+                user_id: sheet.user_id,
+                title: sheet.title,
+                composer: metadata.composer || '',
+                subtitle: metadata.subtitle || '',
+                genre: metadata.genre || '',
+                description: metadata.description || '',
+                file_url: sheet.file_url,
+                created_at: sheet.created_at,
+                uploadDate: sheet.created_at,
+                uploadedBy: sheet.user_id
+            });
+        } else {
+            res.json(data[0]);
         }
-        
-        const sheet = {
-            ...data,
-            download_url: download_url,
-            composer: data.content ? JSON.parse(data.content)?.composer || '' : '',
-            subtitle: data.content ? JSON.parse(data.content)?.subtitle || '' : '',
-            genre: data.content ? JSON.parse(data.content)?.genre || '' : '',
-            description: data.content ? JSON.parse(data.content)?.description || '' : ''
-        };
-        
-        res.json(sheet);
     } catch (error) {
         console.error('Server error:', error);
         res.status(500).json({ error: error.message });
