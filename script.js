@@ -248,13 +248,40 @@ function parseSheetContent(content) {
     }
 
     try {
-        return JSON.parse(content);
+        if (typeof content === 'string') {
+            return JSON.parse(content);
+        }
+        return content;
     } catch (error) {
         return { description: content };
     }
 }
 
 function normalizeSheetItem(rawItem) {
+    // If the item already has composer, subtitle, genre, description as direct properties
+    // (from enriched backend response), use them directly
+    if (rawItem.composer !== undefined || rawItem.subtitle !== undefined || 
+        rawItem.genre !== undefined || rawItem.description !== undefined) {
+        return {
+            id: rawItem.id,
+            title: rawItem.title || '',
+            composer: rawItem.composer || '',
+            subtitle: rawItem.subtitle || '',
+            genre: rawItem.genre || '',
+            description: rawItem.description || '',
+            uploadedBy: rawItem.user_id || rawItem.uploadedBy || 'Unknown',
+            ownerId: rawItem.user_id || rawItem.ownerId || null,
+            uploadDate: rawItem.created_at || rawItem.uploadDate || new Date().toISOString(),
+            pdfData: rawItem.download_url || rawItem.file_url || rawItem.pdfData || '',
+            comments: rawItem.comments || [],
+            ratings: rawItem.ratings || [],
+            average_rating: rawItem.average_rating || 0,
+            rating_count: rawItem.rating_count || (rawItem.ratings?.length || 0),
+            isStorageOnly: rawItem.isStorageOnly || false
+        };
+    }
+
+    // Otherwise, parse from content
     const metadata = parseSheetContent(rawItem.content);
     return {
         id: rawItem.id,
@@ -270,21 +297,9 @@ function normalizeSheetItem(rawItem) {
         comments: rawItem.comments || [],
         ratings: rawItem.ratings || [],
         average_rating: rawItem.average_rating || 0,
-        rating_count: rawItem.rating_count || (rawItem.ratings?.length || 0)
+        rating_count: rawItem.rating_count || (rawItem.ratings?.length || 0),
+        isStorageOnly: rawItem.isStorageOnly || false
     };
-}
-
-async function fetchCatalogItems() {
-    try {
-        const backendItems = await getSheets();
-        if (Array.isArray(backendItems) && backendItems.length > 0) {
-            return backendItems.map(normalizeSheetItem);
-        }
-    } catch (error) {
-        console.warn('Backend catalog load failed:', error);
-    }
-
-    return getSheetMusicLibrary();
 }
 
 async function fetchSheetWithDetails(sheetId) {
@@ -1754,8 +1769,11 @@ function showLoginForm() {
     document.getElementById("NotificationsContent").style.display = "none";
     document.getElementById("SheetMusicViewer").style.display = "none";
     document.getElementById("ProfileContent").style.display = "none";
-    loginFormHTML.style.display = "block";
-    registerFormHTML.style.display = "none";
+    document.getElementById("LoginForm").style.display = "block";
+    document.getElementById("RegisterForm").style.display = "none";
+    // Clear status messages
+    document.getElementById("LoginStatus").innerText = "";
+    document.getElementById("RegisterStatus").innerText = "";
 }
 
 function showRegisterForm() {
@@ -1763,22 +1781,28 @@ function showRegisterForm() {
     document.getElementById("NotificationsContent").style.display = "none";
     document.getElementById("SheetMusicViewer").style.display = "none";
     document.getElementById("ProfileContent").style.display = "none";
-    registerFormHTML.style.display = "block";
-    loginFormHTML.style.display = "none";
+    document.getElementById("RegisterForm").style.display = "block";
+    document.getElementById("LoginForm").style.display = "none";
+    // Clear status messages
+    document.getElementById("LoginStatus").innerText = "";
+    document.getElementById("RegisterStatus").innerText = "";
 }
 
 async function submitLog() {
+    const username = document.getElementById("loginUsername").value.trim();
     const email = document.getElementById("email").value.trim().toLowerCase();
     const password = document.getElementById("password").value;
-    if (!email || !password) {
-        alert("Please enter email and password.");
+    
+    if (!username || !email || !password) {
+        alert("Please enter username, email and password.");
         return;
     }
 
     try {
+        // First, try to sign in with Supabase using email
         const { data, error } = await signIn(email, password);
         if (error) {
-            alert(error.message || "Login failed.");
+            alert(error.message || "Login failed. Please check your credentials.");
             return;
         }
 
@@ -1788,61 +1812,114 @@ async function submitLog() {
             return;
         }
 
-        let savedUser = findUser(user.email);
+        // Check if username exists in our local user database
+        let savedUser = findUser(username);
         if (!savedUser) {
-            savedUser = {
-                id: user.id,
-                username: user.email,
-                email: user.email,
-                ip: await retrieveIP(),
-                lastLogin: new Date().toISOString(),
-                banned: false,
-                notifications: [],
-                messages: [],
-                avatar: "Reference/profiledefault.png",
-            };
+            // If username doesn't exist, check if email exists
+            const users = getSavedUsers();
+            const existingUser = users.find(u => u.email === email);
+            if (existingUser) {
+                savedUser = existingUser;
+                // Update username if different
+                if (savedUser.username !== username) {
+                    // Remove old username entry and save with new one
+                    const updatedUsers = users.filter(u => u.username !== savedUser.username);
+                    savedUser.username = username;
+                    updatedUsers.push(savedUser);
+                    setSavedUsers(updatedUsers);
+                }
+            } else {
+                // Create new user entry
+                savedUser = {
+                    id: user.id,
+                    username: username,
+                    email: email,
+                    ip: await retrieveIP(),
+                    lastLogin: new Date().toISOString(),
+                    banned: false,
+                    notifications: [],
+                    messages: [],
+                    avatar: "Reference/profiledefault.png",
+                };
+                saveUserCredentials(savedUser);
+            }
         } else {
+            // Update existing user
             savedUser.id = user.id;
+            savedUser.email = email;
             savedUser.ip = await retrieveIP();
             savedUser.lastLogin = new Date().toISOString();
+            saveUserCredentials(savedUser);
         }
-        saveUserCredentials(savedUser);
 
         alert("Logged in successfully!");
         UserLoggedIn(savedUser);
         loginFormHTML.style.display = "none";
         registerFormHTML.style.display = "none";
         setLoginStatus("");
+        
+        // Clear form fields
+        document.getElementById("loginUsername").value = "";
+        document.getElementById("email").value = "";
+        document.getElementById("password").value = "";
+        
     } catch (error) {
         alert(error.message || "Login failed.");
     }
 }
 
 async function submitReg() {
+    const username = document.getElementById("newUsername").value.trim();
     const newEmail = document.getElementById("newEmail").value.trim().toLowerCase();
     const newPassword = document.getElementById("newPassword").value;
     const confirmPassword = document.getElementById("confirmPassword").value;
+    const status = document.getElementById("RegisterStatus");
 
-    if (!newEmail || !newPassword || !confirmPassword) {
-        alert("Please complete all registration fields.");
+    if (!username || !newEmail || !newPassword || !confirmPassword) {
+        status.innerText = "Please complete all registration fields.";
+        return;
+    }
+
+    if (username.length < 3) {
+        status.innerText = "Username must be at least 3 characters.";
         return;
     }
 
     if (newPassword !== confirmPassword) {
-        alert("Passwords do not match!");
+        status.innerText = "Passwords do not match!";
+        return;
+    }
+
+    if (newPassword.length < 4) {
+        status.innerText = "Password must be at least 4 characters.";
+        return;
+    }
+
+    // Check if username already exists
+    const existingUser = findUser(username);
+    if (existingUser) {
+        status.innerText = "Username already taken. Please choose another.";
+        return;
+    }
+
+    // Check if email already exists
+    const users = getSavedUsers();
+    const existingEmail = users.find(u => u.email === newEmail);
+    if (existingEmail) {
+        status.innerText = "Email already registered. Please login or use another email.";
         return;
     }
 
     try {
         const { data, error } = await signUp(newEmail, newPassword);
         if (error) {
-            alert(error.message || "Registration failed.");
+            status.innerText = error.message || "Registration failed.";
             return;
         }
 
         const user = data?.user;
         if (!user) {
-            alert("Registration successful. Check your email to verify your account.");
+            status.innerText = "Registration successful! Please check your email to verify your account.";
             registerFormHTML.style.display = "none";
             loginFormHTML.style.display = "block";
             return;
@@ -1850,8 +1927,8 @@ async function submitReg() {
 
         const savedUser = {
             id: user.id,
-            username: user.email,
-            email: user.email,
+            username: username,
+            email: newEmail,
             ip: await retrieveIP(),
             lastLogin: new Date().toISOString(),
             banned: false,
@@ -1861,12 +1938,21 @@ async function submitReg() {
         };
         saveUserCredentials(savedUser);
 
-        alert("Registration successful! You are now logged in.");
+        status.innerText = "Registration successful! You are now logged in.";
+        alert("Registration successful! Welcome, " + username + "!");
+        
         UserLoggedIn(savedUser);
         loginFormHTML.style.display = "none";
         registerFormHTML.style.display = "none";
+        
+        // Clear form fields
+        document.getElementById("newUsername").value = "";
+        document.getElementById("newEmail").value = "";
+        document.getElementById("newPassword").value = "";
+        document.getElementById("confirmPassword").value = "";
+        
     } catch (error) {
-        alert(error.message || "Registration failed.");
+        status.innerText = error.message || "Registration failed.";
     }
 }
 

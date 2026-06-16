@@ -202,33 +202,38 @@
     </div>
 
     <div id="LoginRegContent">
-        <h1>Login / Register</h1>
-        <div>
-            <button id="loginBtn" onclick="showLoginForm()">Login</button>
-            <button id="registerBtn" onclick="showRegisterForm()">Register</button>
-        </div>
-        <div id="LoginForm">
-            <form>
-                <label for="email">Email:</label>
-                <input type="email" id="email" name="email" required>
-                <label for="password">Password:</label>
-                <input type="password" id="password" name="password" required>
-                <button type="button" onclick="submitLog()">Login</button>
-                <p id="LoginStatus"></p>
-            </form>
-        </div>
-        <div id="RegisterForm">
-            <form>
-                <label for="newEmail">Email:</label>
-                <input type="email" id="newEmail" name="newEmail" required>
-                <label for="newPassword">Password:</label>
-                <input type="password" id="newPassword" name="newPassword" required>
-                <label for="confirmPassword">Confirm Password:</label>
-                <input type="password" id="confirmPassword" name="confirmPassword" required>
-                <button type="button" onclick="submitReg()">Register</button>
-            </form>
-        </div>
+    <h1>Login / Register</h1>
+    <div>
+        <button id="loginBtn" onclick="showLoginForm()">Login</button>
+        <button id="registerBtn" onclick="showRegisterForm()">Register</button>
     </div>
+    <div id="LoginForm">
+        <form>
+            <label for="loginUsername">Username:</label>
+            <input type="text" id="loginUsername" name="loginUsername" placeholder="Enter your username" required>
+            <label for="email">Email:</label>
+            <input type="email" id="email" name="email" placeholder="Enter your email" required>
+            <label for="password">Password:</label>
+            <input type="password" id="password" name="password" placeholder="Enter your password" required>
+            <button type="button" onclick="submitLog()">Login</button>
+            <p id="LoginStatus"></p>
+        </form>
+    </div>
+    <div id="RegisterForm">
+        <form>
+            <label for="newUsername">Username:</label>
+            <input type="text" id="newUsername" name="newUsername" placeholder="Choose a username" required>
+            <label for="newEmail">Email:</label>
+            <input type="email" id="newEmail" name="newEmail" placeholder="Enter your email" required>
+            <label for="newPassword">Password:</label>
+            <input type="password" id="newPassword" name="newPassword" placeholder="Create a password (min 4 characters)" required>
+            <label for="confirmPassword">Confirm Password:</label>
+            <input type="password" id="confirmPassword" name="confirmPassword" placeholder="Confirm your password" required>
+            <button type="button" onclick="submitReg()">Register</button>
+            <p id="RegisterStatus"></p>
+        </form>
+    </div>
+</div>
 </body>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js/dist/umd/supabase.min.js"></script>
 <script src="script.js" rel="script"></script>

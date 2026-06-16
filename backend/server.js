@@ -28,6 +28,28 @@ if (!supabaseUrl || !supabaseKey || !supabaseServiceKey) {
   console.warn('SUPABASE_SERVICE_KEY', !!supabaseServiceKey);
 }
 
+// Parse sheet content JSON
+function parseSheetContent(content) {
+  if (!content) return {};
+  try {
+    return typeof content === 'string' ? JSON.parse(content) : content;
+  } catch {
+    return { description: content };
+  }
+}
+
+// Enrich sheet with parsed metadata
+function enrichSheet(sheet) {
+  const metadata = parseSheetContent(sheet.content);
+  return {
+    ...sheet,
+    composer: metadata.composer || '',
+    subtitle: metadata.subtitle || '',
+    genre: metadata.genre || '',
+    description: metadata.description || '',
+  };
+}
+
 const parseStoragePath = (fileUrl) => {
   if (!fileUrl) return null;
   const match = fileUrl.match(/storage\/v1\/object\/public\/([^\/]+)\/(.+)$/);
@@ -122,12 +144,15 @@ app.get('/api/sheets', async (req, res) => {
     if (dbError) throw dbError;
     const dbSheets = dbData || [];
 
-    // Attach signed URLs for existing DB rows
+    // Enrich with metadata and attach signed URLs
     const dbSheetsWithUrls = await Promise.all(
-      dbSheets.map(async (sheet) => ({
-        ...sheet,
-        download_url: await getSignedUrl(sheet.file_url)
-      }))
+      dbSheets.map(async (sheet) => {
+        const enriched = enrichSheet(sheet);
+        return {
+          ...enriched,
+          download_url: await getSignedUrl(sheet.file_url)
+        };
+      })
     );
 
     // Also list any files that exist in storage but are NOT represented in the DB
@@ -136,7 +161,6 @@ app.get('/api/sheets', async (req, res) => {
       const listPrefix = 'sheets';
       const { data: objects, error: listError } = await supabaseAdmin.storage.from(storageBucket).list(listPrefix, { limit: 1000 });
       if (!listError && Array.isArray(objects)) {
-        // Build a set of filenames already referenced by DB rows
         const referenced = new Set(dbSheets.map(s => {
           try {
             const parts = (s.file_url || '').split('/');
@@ -154,7 +178,6 @@ app.get('/api/sheets', async (req, res) => {
           } catch (e) {
             signed = null;
           }
-          // fallback to public url if signed missing
           let publicUrl = null;
           try {
             const { data: pubData } = await supabaseAdmin.storage.from(storageBucket).getPublicUrl(filePath);
@@ -163,10 +186,18 @@ app.get('/api/sheets', async (req, res) => {
             publicUrl = null;
           }
 
+          // Try to extract metadata from filename
+          const nameWithoutExt = obj.name.replace(/\.[^/.]+$/, '');
+          const parts = nameWithoutExt.split(' - ');
+          
           return {
             id: `storage-${obj.id || obj.name}`,
             user_id: null,
-            title: obj.name,
+            title: parts[0] || obj.name,
+            composer: parts[1] || '',
+            subtitle: '',
+            genre: '',
+            description: '',
             content: '',
             file_url: publicUrl || `storage://${storageBucket}/${filePath}`,
             download_url: signed || publicUrl || `storage://${storageBucket}/${filePath}`,
@@ -178,12 +209,10 @@ app.get('/api/sheets', async (req, res) => {
         }));
       }
     } catch (err) {
-      // ignore storage listing errors, we still return DB rows
       console.warn('Storage listing failed', err?.message || err);
     }
 
     const combined = [...dbSheetsWithUrls, ...storageExtra];
-    // sort by created_at desc if possible
     combined.sort((a, b) => {
       const ta = a.created_at ? new Date(a.created_at).getTime() : 0;
       const tb = b.created_at ? new Date(b.created_at).getTime() : 0;
@@ -200,13 +229,16 @@ app.post('/api/sheets', async (req, res) => {
   try {
     const { user_id, title, content, file_url } = req.body;
 
+    // content should be a JSON string with composer, subtitle, genre, description
+    const contentStr = typeof content === 'string' ? content : JSON.stringify(content || {});
+
     const { data, error } = await supabaseAdmin
       .from('sheets')
       .insert([
         {
           user_id,
           title,
-          content,
+          content: contentStr,
           file_url,
           created_at: new Date()
         }
@@ -254,7 +286,7 @@ app.post('/api/storage/upload', async (req, res) => {
 app.get('/api/sheets/:sheetId', async (req, res) => {
   try {
     const { sheetId } = req.params;
-    // Support storage-only IDs (created by merged listing)
+    
     if (typeof sheetId === 'string' && sheetId.startsWith('storage-')) {
       const key = sheetId.slice('storage-'.length);
       try {
@@ -275,10 +307,17 @@ app.get('/api/sheets/:sheetId', async (req, res) => {
               publicUrl = pubData?.publicUrl || null;
             } catch (e) { publicUrl = null; }
 
+            const nameWithoutExt = found.name.replace(/\.[^/.]+$/, '');
+            const parts = nameWithoutExt.split(' - ');
+
             return res.json({
               id: sheetId,
               user_id: null,
-              title: found.name,
+              title: parts[0] || found.name,
+              composer: parts[1] || '',
+              subtitle: '',
+              genre: '',
+              description: '',
               content: '',
               file_url: publicUrl || `storage://${storageBucket}/${filePath}`,
               download_url: signed || publicUrl || `storage://${storageBucket}/${filePath}`,
@@ -306,10 +345,10 @@ app.get('/api/sheets/:sheetId', async (req, res) => {
       return res.status(404).json({ error: 'Sheet not found' });
     }
 
-    const sheet = {
+    const sheet = enrichSheet({
       ...data,
       download_url: await getSignedUrl(data.file_url)
-    };
+    });
     res.json(sheet);
   } catch (error) {
     res.status(400).json({ error: error.message });
@@ -320,7 +359,6 @@ app.get('/api/sheets/:sheetId', async (req, res) => {
 app.get('/api/sheets/:sheetId/ratings', async (req, res) => {
   try {
     const { sheetId } = req.params;
-    // Storage-only items have no database rows, return empty array
     if (typeof sheetId === 'string' && sheetId.startsWith('storage-')) {
       return res.json([]);
     }
@@ -340,6 +378,10 @@ app.post('/api/sheets/:sheetId/ratings', async (req, res) => {
   try {
     const { sheetId } = req.params;
     const { user_id, rating_value, comment } = req.body;
+
+    if (typeof sheetId === 'string' && sheetId.startsWith('storage-')) {
+      return res.status(400).json({ error: 'Cannot rate storage-only items' });
+    }
 
     const { data, error } = await supabaseAdmin
       .from('ratings')
@@ -365,7 +407,6 @@ app.post('/api/sheets/:sheetId/ratings', async (req, res) => {
 app.get('/api/sheets/:sheetId/comments', async (req, res) => {
   try {
     const { sheetId } = req.params;
-    // Storage-only items have no database rows, return empty array
     if (typeof sheetId === 'string' && sheetId.startsWith('storage-')) {
       return res.json([]);
     }
@@ -386,6 +427,10 @@ app.post('/api/sheets/:sheetId/comments', async (req, res) => {
   try {
     const { sheetId } = req.params;
     const { user_id, content } = req.body;
+
+    if (typeof sheetId === 'string' && sheetId.startsWith('storage-')) {
+      return res.status(400).json({ error: 'Cannot comment on storage-only items' });
+    }
 
     const { data, error } = await supabaseAdmin
       .from('comments')
