@@ -2838,42 +2838,87 @@ function renderSheetMusicViewer(item) {
         }
     }
 
+     // CHECK IF SECTIONS EXIST, IF NOT CREATE THEM
+    let ratingSection = document.getElementById('ViewerRating');
+    let commentsSection = document.getElementById('ViewerComments');
+    
+    if (!ratingSection) {
+        console.log('Rating section missing, creating it...');
+        createRatingSection();
+        ratingSection = document.getElementById('ViewerRating');
+    }
+    
+    if (!commentsSection) {
+        console.log('Comments section missing, creating it...');
+        createCommentsSection();
+        commentsSection = document.getElementById('ViewerComments');
+    }
+    
     // FORCE SHOW SECTIONS
-    const ratingSection = document.getElementById('ViewerRating');
-    const commentsSection = document.getElementById('ViewerComments');
+    const sheetViewer = document.getElementById('SheetMusicViewer');
+    if (sheetViewer) {
+        sheetViewer.style.display = 'block';
+    }
     
     if (ratingSection) {
         ratingSection.style.display = 'block !important';
-        ratingSection.style.visibility = 'visible';
-        ratingSection.style.opacity = '1';
-        console.log('Rating section shown');
-    } else {
-        console.error('Rating section NOT FOUND!');
-        // Create it dynamically
-        createRatingSection();
+        ratingSection.style.visibility = 'visible !important';
+        ratingSection.style.opacity = '1 !important';
+        ratingSection.style.height = 'auto !important';
+        ratingSection.style.overflow = 'visible !important';
+        ratingSection.style.margin = '20px 0 !important';
+        ratingSection.style.padding = '20px !important';
+        ratingSection.style.background = '#f8f9fa !important';
+        ratingSection.style.border = '3px solid #28a745 !important';
+        ratingSection.style.borderRadius = '12px !important';
+        
+        // Make sure the content is visible
+        const ratingDisplay = document.getElementById('RatingDisplay');
+        if (ratingDisplay) ratingDisplay.style.display = 'block';
+        
+        const ratingForm = document.getElementById('RatingForm');
+        if (ratingForm) ratingForm.style.display = 'block';
+        
+        console.log('Rating section forced visible with !important');
     }
     
     if (commentsSection) {
         commentsSection.style.display = 'block !important';
-        commentsSection.style.visibility = 'visible';
-        commentsSection.style.opacity = '1';
-        console.log('Comments section shown');
-    } else {
-        console.error('Comments section NOT FOUND!');
-        // Create it dynamically
-        createCommentsSection();
+        commentsSection.style.visibility = 'visible !important';
+        commentsSection.style.opacity = '1 !important';
+        commentsSection.style.height = 'auto !important';
+        commentsSection.style.overflow = 'visible !important';
+        commentsSection.style.margin = '20px 0 !important';
+        commentsSection.style.padding = '20px !important';
+        commentsSection.style.background = '#f8f9fa !important';
+        commentsSection.style.border = '3px solid #007bff !important';
+        commentsSection.style.borderRadius = '12px !important';
+        
+        // Make sure the content is visible
+        const commentsList = document.getElementById('CommentsList');
+        if (commentsList) commentsList.style.display = 'block';
+        
+        const commentForm = document.getElementById('CommentForm');
+        if (commentForm) commentForm.style.display = 'block';
+        
+        console.log('Comments section forced visible with !important');
     }
+    
+    
 }
 
-// Dynamic creation functions
+// Helper functions to create sections if missing
 function createRatingSection() {
     const container = document.getElementById('SheetMusicViewer');
-    if (!container) return;
+    if (!container) {
+        console.error('SheetMusicViewer not found!');
+        return;
+    }
     
     const html = `
-        <section id="ViewerRating" style="background:#f8f9fa;padding:20px;border-radius:12px;margin-top:20px;border:3px solid red;">
-            <h3>⭐ Rating</h3>
-            <div id="RatingDisplay">
+        <section id="ViewerRating" style="background:#f8f9fa;padding:20px;border-radius:12px;margin-top:20px;border:3px solid #28a745;">
+            <h3 style="margin-top:0;color:#203547;">⭐ Rating</h3>
+            <div id="RatingDisplay" style="padding:10px 0;">
                 <div style="display:flex;align-items:center;gap:15px;flex-wrap:wrap;">
                     <span style="font-size:2rem;font-weight:bold;color:#203547;" id="AverageRatingDisplay">--</span>
                     <span style="color:#666;" id="RatingCountDisplay">(0 ratings)</span>
@@ -2896,7 +2941,12 @@ function createRatingSection() {
                 </div>
                 <p id="RatingStatus" style="margin-top:10px;font-size:0.9rem;color:#28a745;"></p>
             </div>
-            <div id="RatingNote" style="display:none;">Local copy</div>
+            <div id="RatingLoginPrompt" style="margin-top:15px;padding:15px;background:#e9ecef;border-radius:8px;text-align:center;display:none;">
+                <p style="margin:0;color:#666;">Please <a href="#" onclick="Login(); return false;">login</a> to rate this sheet music.</p>
+            </div>
+            <div id="RatingNote" style="margin-top:10px;padding:10px 15px;background:#fff3cd;border-radius:8px;border:1px solid #ffc107;display:none;">
+                <span style="color:#856404;">ℹ️ This is a local copy. Ratings are saved locally.</span>
+            </div>
         </section>
     `;
     container.insertAdjacentHTML('beforeend', html);
@@ -2905,23 +2955,32 @@ function createRatingSection() {
 
 function createCommentsSection() {
     const container = document.getElementById('SheetMusicViewer');
-    if (!container) return;
+    if (!container) {
+        console.error('SheetMusicViewer not found!');
+        return;
+    }
     
     const html = `
-        <section id="ViewerComments" style="background:#f8f9fa;padding:20px;border-radius:12px;margin-top:20px;border:3px solid blue;">
-            <h3>💬 Comments (<span id="CommentCount">0</span>)</h3>
+        <section id="ViewerComments" style="background:#f8f9fa;padding:20px;border-radius:12px;margin-top:20px;border:3px solid #007bff;">
+            <h3 style="margin-top:0;color:#203547;">💬 Comments (<span id="CommentCount">0</span>)</h3>
             <div id="CommentsList" style="margin-top:15px;max-height:400px;overflow-y:auto;">
-                <p style="color:#666;padding:20px;text-align:center;background:white;border-radius:8px;">No comments yet.</p>
+                <p style="color:#666;padding:20px;text-align:center;background:white;border-radius:8px;">No comments yet. Be the first to comment!</p>
             </div>
             <div id="CommentForm" style="margin-top:20px;padding-top:20px;border-top:1px solid #dee2e6;">
                 <label for="CommentText" style="display:block;margin-bottom:8px;font-weight:500;">Write a comment:</label>
-                <textarea id="CommentText" rows="3" placeholder="Share your thoughts..." style="width:100%;padding:12px;border-radius:8px;border:1px solid #ddd;font-family:inherit;resize:vertical;font-size:1rem;"></textarea>
+                <textarea id="CommentText" rows="3" placeholder="Share your thoughts about this sheet music..." style="width:100%;padding:12px;border-radius:8px;border:1px solid #ddd;font-family:inherit;resize:vertical;font-size:1rem;"></textarea>
                 <div style="display:flex;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap;">
                     <button onclick="submitComment()" style="padding:10px 25px;background:#007bff;color:white;border:none;border-radius:8px;cursor:pointer;">Post Comment</button>
+                    <span style="font-size:0.85rem;color:#999;">Be respectful and constructive</span>
                 </div>
                 <p id="CommentStatus" style="margin-top:10px;font-size:0.9rem;color:#28a745;"></p>
             </div>
-            <div id="CommentNote" style="display:none;">Local copy</div>
+            <div id="CommentLoginPrompt" style="margin-top:15px;padding:15px;background:#e9ecef;border-radius:8px;text-align:center;display:none;">
+                <p style="margin:0;color:#666;">Please <a href="#" onclick="Login(); return false;">login</a> to comment on this sheet music.</p>
+            </div>
+            <div id="CommentNote" style="margin-top:10px;padding:10px 15px;background:#fff3cd;border-radius:8px;border:1px solid #ffc107;display:none;">
+                <span style="color:#856404;">ℹ️ This is a local copy. Comments are saved locally.</span>
+            </div>
         </section>
     `;
     container.insertAdjacentHTML('beforeend', html);

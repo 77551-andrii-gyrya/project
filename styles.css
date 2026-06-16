@@ -946,3 +946,46 @@ table th {
         width: 100%;
     }
 }
+
+/* Force visibility for rating and comments sections */
+#ViewerRating,
+#ViewerComments {
+    display: block !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    height: auto !important;
+    overflow: visible !important;
+    position: relative !important;
+    z-index: 999 !important;
+}
+
+#ViewerRating *,
+#ViewerComments * {
+    display: block !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+}
+
+#RatingForm,
+#CommentForm,
+#RatingDisplay,
+#CommentsList {
+    display: block !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+}
+
+#RatingValue,
+#CommentText {
+    display: block !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    width: 100% !important;
+}
+
+#ViewerRating button,
+#ViewerComments button {
+    display: inline-block !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+}
