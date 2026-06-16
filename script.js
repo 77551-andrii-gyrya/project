@@ -241,7 +241,6 @@ async function getSheets(userId = null) {
 }
 
 async function uploadSheet(userId, title, content, fileUrl) {
-    // Make sure content is a string
     const contentStr = typeof content === 'object' ? JSON.stringify(content) : content;
     
     const requestBody = {
@@ -253,30 +252,43 @@ async function uploadSheet(userId, title, content, fileUrl) {
 
     console.log('Sending to backend:', requestBody);
 
-    const response = await fetch(`${API_BASE_URL}/sheets`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(requestBody)
-    });
-    
-    if (!response.ok) {
-        let errorText = '';
-        try {
-            const errorData = await response.json();
-            errorText = JSON.stringify(errorData);
-            console.error('Error response:', errorData);
-        } catch (e) {
-            errorText = await response.text();
-            console.error('Error response text:', errorText);
+    try {
+        const response = await fetch(`${API_BASE_URL}/sheets`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(requestBody)
+        });
+        
+        console.log('Response status:', response.status);
+        
+        if (!response.ok) {
+            let errorText = '';
+            try {
+                const errorData = await response.json();
+                errorText = JSON.stringify(errorData);
+                console.error('Error response:', errorData);
+            } catch (e) {
+                errorText = await response.text();
+                console.error('Error response text:', errorText);
+            }
+            
+            // Check if it's a foreign key error
+            if (errorText.includes('foreign key constraint')) {
+                throw new Error('User profile not found. Please log out and log in again, or contact support.');
+            }
+            
+            throw new Error(`API error: ${response.status} - ${errorText}`);
         }
-        throw new Error(`API error: ${response.status} - ${errorText}`);
+        
+        const data = await response.json();
+        if (data?.error) {
+            throw new Error(data.error);
+        }
+        return data;
+    } catch (error) {
+        console.error('Upload error:', error);
+        throw error;
     }
-    
-    const data = await response.json();
-    if (data?.error) {
-        throw new Error(data.error);
-    }
-    return data;
 }
 
 async function getSheetDetails(sheetId) {
@@ -1705,48 +1717,6 @@ async function addSheetMusic() {
     }
 
     try {
-        // Log the current user data
-        console.log('Current user data:', currentUserData);
-        console.log('User ID:', currentUserData?.id);
-        console.log('Username:', currentUserData?.username);
-        
-        // Check if user_stats exists for this user
-        try {
-            const { data: statsData, error: statsError } = await supabaseClient
-                .from('user_stats')
-                .select('*')
-                .eq('user_id', currentUserData.id)
-                .maybeSingle();
-            
-            console.log('User stats check:', statsData, statsError);
-            
-            if (!statsData && !statsError) {
-                // Create user_stats if it doesn't exist
-                console.log('Creating user_stats for user...');
-                const { error: insertError } = await supabaseClient
-                    .from('user_stats')
-                    .insert([{
-                        user_id: currentUserData.id,
-                        email: currentUserData.email,
-                        username: currentUserData.username,
-                        isDev: currentUserData.isDev || false,
-                        total_sheets: 0,
-                        total_ratings: 0,
-                        total_comments: 0,
-                        updated_at: new Date().toISOString()
-                    }]);
-                
-                if (insertError) {
-                    console.error('Failed to create user_stats:', insertError);
-                    throw new Error('Could not create user profile. Please log out and log in again.');
-                }
-                console.log('User_stats created successfully');
-            }
-        } catch (statsError) {
-            console.error('Error checking/creating user_stats:', statsError);
-            throw new Error('User profile not found. Please log out and log in again.');
-        }
-
         if (status) status.innerText = "Uploading PDF to storage...";
         
         const fileUrl = await uploadPdfToStorage(file);
