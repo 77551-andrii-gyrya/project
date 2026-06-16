@@ -21,6 +21,25 @@ const supabase = createClient(supabaseUrl, supabaseKey);
 const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey || supabaseKey);
 const storageBucket = process.env.SUPABASE_STORAGE_BUCKET || 'sheet-music';
 
+const PORT = process.env.PORT || 3000;
+
+// Handle port already in use
+const server = app.listen(PORT, () => {
+    console.log(`Server running on http://localhost:${PORT}`);
+});
+
+server.on('error', (error) => {
+    if (error.code === 'EADDRINUSE') {
+        console.error(`Port ${PORT} is already in use. Trying port ${PORT + 1}...`);
+        const newPort = PORT + 1;
+        app.listen(newPort, () => {
+            console.log(`Server running on http://localhost:${newPort}`);
+        });
+    } else {
+        console.error('Server error:', error);
+    }
+});
+
 if (!supabaseUrl || !supabaseKey || !supabaseServiceKey) {
   console.warn('Supabase env vars missing:');
   console.warn('SUPABASE_URL', !!supabaseUrl);
