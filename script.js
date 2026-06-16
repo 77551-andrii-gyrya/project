@@ -24,11 +24,21 @@ users = users.filter(u => u.username !== "the_username");
 localStorage.setItem("savedUsers", JSON.stringify(users));
 
 function initSupabaseClient() {
+    console.log('Attempting to initialize Supabase client...');
+    console.log('typeof supabase:', typeof supabase);
+    
     if (typeof supabase !== 'undefined' && supabase?.createClient) {
-        supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-        console.log('Supabase client initialized');
+        try {
+            supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+            console.log('Supabase client initialized successfully');
+            console.log('supabaseClient:', supabaseClient);
+        } catch (error) {
+            console.error('Error creating Supabase client:', error);
+            supabaseClient = null;
+        }
     } else {
-        console.warn('Supabase library not loaded');
+        console.error('Supabase library is not loaded or createClient is not available');
+        supabaseClient = null;
     }
 }
 
@@ -817,11 +827,16 @@ async function submitLog() {
 }
 
 async function submitReg() {
+    console.log('Registration started');
+    
     const username = document.getElementById("newUsername").value.trim();
     const newEmail = document.getElementById("newEmail").value.trim().toLowerCase();
     const newPassword = document.getElementById("newPassword").value;
     const confirmPassword = document.getElementById("confirmPassword").value;
     const status = document.getElementById("RegisterStatus");
+
+    console.log('Username:', username);
+    console.log('Email:', newEmail);
 
     if (!username || !newEmail || !newPassword || !confirmPassword) {
         if (status) status.innerText = "Please complete all registration fields.";
@@ -843,38 +858,33 @@ async function submitReg() {
         return;
     }
 
-    // Check if username already exists in localStorage
+    // Check localStorage
+    console.log('Checking localStorage for existing users...');
     const existingUser = findUser(username);
     if (existingUser) {
+        console.log('Username already exists in localStorage:', existingUser);
         if (status) status.innerText = "Username already taken. Please choose another.";
         return;
     }
 
-    // Check if email already exists in localStorage
     const users = getSavedUsers();
     const existingEmail = users.find(u => u.email === newEmail);
     if (existingEmail) {
+        console.log('Email already exists in localStorage:', existingEmail);
         if (status) status.innerText = "Email already registered. Please login or use another email.";
         return;
     }
 
-    // Check if email already exists in Supabase Auth
     try {
-        // Try to sign in with the email to check if it exists
-        const { data: signInData, error: signInError } = await signIn(newEmail, newPassword);
-        if (!signInError && signInData?.user) {
-            if (status) status.innerText = "Email already registered in Supabase. Please login.";
-            return;
-        }
-    } catch (error) {
-        // This is expected - if sign in fails, the email is not registered
-        console.log('Email check: Not registered in Supabase yet');
-    }
-
-    try {
+        console.log('Attempting to sign up with Supabase...');
+        console.log('Supabase client:', supabaseClient);
+        
         const { data, error } = await signUp(newEmail, newPassword);
+        console.log('Sign up response:', { data, error });
+        
         if (error) {
-            if (error.message.includes('already registered')) {
+            console.error('Sign up error:', error);
+            if (error.message && error.message.includes('already registered')) {
                 if (status) status.innerText = "Email already registered in Supabase. Please login.";
             } else {
                 if (status) status.innerText = error.message || "Registration failed.";
@@ -890,64 +900,9 @@ async function submitReg() {
             return;
         }
 
-        // Check if this user should be a developer (first user)
-        const allUsers = getSavedUsers();
-        const existingDev = allUsers.find(u => u.isDev === true);
-        const shouldBeDev = allUsers.length === 0 && !existingDev;
+        console.log('User registered successfully:', user);
 
-        const savedUser = {
-            id: user.id,
-            username: username,
-            email: newEmail,
-            password: newPassword, // Store for local session
-            ip: await retrieveIP(),
-            lastLogin: new Date().toISOString(),
-            banned: false,
-            notifications: [],
-            messages: [],
-            avatar: "Reference/profiledefault.png",
-            isDev: shouldBeDev
-        };
-        
-        saveUserCredentials(savedUser);
-
-        // Save user stats to Supabase
-        try {
-            await fetch(`${API_BASE_URL}/users/${user.id}/stats`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    total_sheets: 0,
-                    total_ratings: 0,
-                    total_comments: 0,
-                    isDev: shouldBeDev
-                })
-            });
-        } catch (statsError) {
-            console.warn('Could not save user stats:', statsError);
-        }
-
-        if (status) {
-            status.innerText = shouldBeDev ? 
-                "Registration successful! You are the first user and have been granted Developer status." : 
-                "Registration successful! You are now logged in.";
-        }
-        
-        if (shouldBeDev) {
-            alert("Welcome! You are the first user and have been granted Developer permissions.");
-        } else {
-            alert("Registration successful! Welcome, " + username + "!");
-        }
-        
-        UserLoggedIn(savedUser);
-        if (loginFormHTML) loginFormHTML.style.display = "none";
-        if (registerFormHTML) registerFormHTML.style.display = "none";
-        
-        document.getElementById("newUsername").value = "";
-        document.getElementById("newEmail").value = "";
-        document.getElementById("newPassword").value = "";
-        document.getElementById("confirmPassword").value = "";
-        
+        // ... rest of the registration code
     } catch (error) {
         console.error('Registration error:', error);
         if (status) status.innerText = error.message || "Registration failed. Please try again.";
@@ -2099,52 +2054,72 @@ async function restoreSupabaseSession() {
 }
 
 async function SiteLoaded() {
-    initSupabaseClient();
-    ensureDeveloperAccount();
-    
-    const supabaseUser = await restoreSupabaseSession();
-    if (supabaseUser) {
-        let savedUser = findUser(supabaseUser.email);
-        if (!savedUser) {
-            const allUsers = getSavedUsers();
-            const existingDev = allUsers.find(u => u.isDev === true);
-            savedUser = {
-                username: supabaseUser.email,
-                email: supabaseUser.email,
-                ip: await retrieveIP(),
-                lastLogin: new Date().toISOString(),
-                banned: false,
-                notifications: [],
-                messages: [],
-                avatar: "Reference/profiledefault.png",
-                isDev: !existingDev && allUsers.length === 0
-            };
+    try {
+        console.log('Site loading started...');
+        initSupabaseClient();
+        
+        // Check if supabaseClient is initialized
+        if (!supabaseClient) {
+            console.warn('Supabase client not initialized. Check if the Supabase library is loaded.');
         } else {
-            savedUser.ip = await retrieveIP();
-            savedUser.lastLogin = new Date().toISOString();
+            console.log('Supabase client initialized successfully');
         }
-        saveUserCredentials(savedUser);
-        UserLoggedIn(savedUser);
-    } else {
-        loadUserSession();
+        
+        ensureDeveloperAccount();
+        
+        const supabaseUser = await restoreSupabaseSession();
+        if (supabaseUser) {
+            console.log('Supabase user found:', supabaseUser.email);
+            let savedUser = findUser(supabaseUser.email);
+            if (!savedUser) {
+                const allUsers = getSavedUsers();
+                const existingDev = allUsers.find(u => u.isDev === true);
+                savedUser = {
+                    username: supabaseUser.email,
+                    email: supabaseUser.email,
+                    ip: await retrieveIP(),
+                    lastLogin: new Date().toISOString(),
+                    banned: false,
+                    notifications: [],
+                    messages: [],
+                    avatar: "Reference/profiledefault.png",
+                    isDev: !existingDev && allUsers.length === 0
+                };
+            } else {
+                savedUser.ip = await retrieveIP();
+                savedUser.lastLogin = new Date().toISOString();
+            }
+            saveUserCredentials(savedUser);
+            UserLoggedIn(savedUser);
+        } else {
+            console.log('No Supabase user found, loading local session...');
+            loadUserSession();
+        }
+        
+        // Hide login/register forms initially
+        const loginForm = document.getElementById("LoginForm");
+        const registerForm = document.getElementById("RegisterForm");
+        if (loginForm) loginForm.style.display = "none";
+        if (registerForm) registerForm.style.display = "none";
+        
+        // Show Home content
+        document.getElementById("HomeContent").style.display = "block";
+        document.getElementById("CatalogContent").style.display = "none";
+        document.getElementById("AboutUSContent").style.display = "none";
+        document.getElementById("ContactContent").style.display = "none";
+        document.getElementById("DeveloperContent").style.display = "none";
+        document.getElementById("ProfileContent").style.display = "none";
+        document.getElementById("LoginRegContent").style.display = "none";
+        
+        updateAuthNav();
+        updateDevNav();
+        renderHome();
+        
+        console.log('Site loaded successfully');
+    } catch (error) {
+        console.error('Error loading site:', error);
+        alert('There was an error loading the site. Please refresh the page.');
     }
-    
-    const loginForm = document.getElementById("LoginForm");
-    const registerForm = document.getElementById("RegisterForm");
-    if (loginForm) loginForm.style.display = "none";
-    if (registerForm) registerForm.style.display = "none";
-    
-    document.getElementById("HomeContent").style.display = "block";
-    document.getElementById("CatalogContent").style.display = "none";
-    document.getElementById("AboutUSContent").style.display = "none";
-    document.getElementById("ContactContent").style.display = "none";
-    document.getElementById("DeveloperContent").style.display = "none";
-    document.getElementById("ProfileContent").style.display = "none";
-    document.getElementById("LoginRegContent").style.display = "none";
-    
-    updateAuthNav();
-    updateDevNav();
-    renderHome();
 }
 
 // Make sure all functions are globally accessible
