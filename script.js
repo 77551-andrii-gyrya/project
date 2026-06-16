@@ -430,6 +430,9 @@ function parseSheetContent(content) {
 }
 
 function normalizeSheetItem(rawItem) {
+    console.log('Normalizing item:', rawItem);
+    
+    // If the item already has composer, subtitle, genre, description as direct properties
     if (rawItem.composer !== undefined || rawItem.subtitle !== undefined || 
         rawItem.genre !== undefined || rawItem.description !== undefined) {
         return {
@@ -447,10 +450,12 @@ function normalizeSheetItem(rawItem) {
             ratings: rawItem.ratings || [],
             average_rating: rawItem.average_rating || 0,
             rating_count: rawItem.rating_count || (rawItem.ratings?.length || 0),
-            isStorageOnly: rawItem.isStorageOnly || false
+            isStorageOnly: rawItem.isStorageOnly || false,
+            file_url: rawItem.file_url || ''
         };
     }
 
+    // Otherwise, parse from content
     const metadata = parseSheetContent(rawItem.content);
     return {
         id: rawItem.id,
@@ -467,7 +472,8 @@ function normalizeSheetItem(rawItem) {
         ratings: rawItem.ratings || [],
         average_rating: rawItem.average_rating || 0,
         rating_count: rawItem.rating_count || (rawItem.ratings?.length || 0),
-        isStorageOnly: rawItem.isStorageOnly || false
+        isStorageOnly: rawItem.isStorageOnly || false,
+        file_url: rawItem.file_url || ''
     };
 }
 
@@ -1550,78 +1556,42 @@ async function fetchCatalogItems() {
 }
 
 async function fetchSheetWithDetails(sheetId) {
-    try {
-        console.log('Fetching sheet details for ID:', sheetId);
-        
-        const sheet = await getSheetDetails(sheetId);
-        if (!sheet) {
-            console.warn('Sheet not found:', sheetId);
-            // Try to find in localStorage
-            const localItems = getSheetMusicLibrary();
-            const localItem = localItems.find(item => item.id === sheetId);
-            if (localItem) {
-                console.log('Found in localStorage:', localItem.title);
-                return { ...localItem, isLocalFallback: true };
-            }
-            return null;
-        }
-        
-        const item = normalizeSheetItem(sheet);
-        
-        // If it's a storage-only item, don't fetch comments/ratings
-        if (item.isStorageOnly) {
-            item.comments = [];
-            item.ratings = [];
-            return item;
-        }
-        
-        // Try to fetch comments and ratings
+    console.log('Fetching sheet with ID:', sheetId, 'Type:', typeof sheetId);
+    
+    // First, check if it's a UUID (looks like a UUID pattern)
+    const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sheetId);
+    console.log('Is UUID:', isUUID);
+    
+    // If it's a UUID, try to fetch from backend
+    if (isUUID) {
         try {
-            const comments = await getComments(sheetId);
-            const ratings = await getRatings(sheetId);
-            
-            item.comments = Array.isArray(comments)
-                ? comments.map(comment => ({
-                    user: comment.user_id || comment.user || 'Unknown',
-                    text: comment.content || comment.text || '',
-                    date: comment.created_at || comment.date || new Date().toISOString()
-                }))
-                : [];
-                
-            item.ratings = Array.isArray(ratings)
-                ? ratings.map(rating => ({
-                    user: rating.user_id || rating.user || 'Unknown',
-                    value: rating.rating_value || rating.value || 0,
-                    date: rating.created_at || rating.date || new Date().toISOString()
-                }))
-                : [];
+            const sheet = await getSheetDetails(sheetId);
+            if (sheet) {
+                console.log('Found in backend:', sheet);
+                return normalizeSheetItem(sheet);
+            }
         } catch (error) {
-            console.warn('Could not fetch comments/ratings:', error);
-            item.comments = [];
-            item.ratings = [];
+            console.warn('Backend sheet load failed:', error);
         }
-        
-        return item;
-    } catch (error) {
-        console.warn('Backend sheet load failed:', error);
-        
-        // Fallback to localStorage
-        const fallbackItem = getSheetMusicLibrary().find(entry => entry.id === sheetId);
-        if (fallbackItem) {
-            console.log('Using localStorage fallback:', fallbackItem.title);
-            return { ...fallbackItem, isLocalFallback: true };
-        }
-        
-        // Fallback to demo sheets
-        const demoSheets = getDemoSheets();
-        const demoSheet = demoSheets.find(s => s.id === sheetId);
-        if (demoSheet) {
-            console.log('Using demo sheet:', demoSheet.title);
-            return { ...demoSheet, isLocalFallback: true };
-        }
-        
-        return null;
     }
+    
+    // Try to find in localStorage
+    const localItems = getSheetMusicLibrary();
+    const localItem = localItems.find(item => item.id === sheetId);
+    if (localItem) {
+        console.log('Found in localStorage:', localItem);
+        return { ...localItem, isLocalFallback: true };
+    }
+    
+    // Try demo data
+    const demoItems = getDemoSheets();
+    const demoItem = demoItems.find(item => item.id === sheetId);
+    if (demoItem) {
+        console.log('Found in demo data:', demoItem);
+        return { ...demoItem, isLocalFallback: true };
+    }
+    
+    return null;
 }
 
 // Add demo sheets function
@@ -1646,7 +1616,8 @@ function getDemoSheets() {
                 { user: 'Demo User 2', value: 4, date: new Date().toISOString() }
             ],
             average_rating: 4.5,
-            rating_count: 2
+            rating_count: 2,
+            isLocalFallback: true
         },
         {
             id: '2',
@@ -1661,10 +1632,12 @@ function getDemoSheets() {
             comments: [],
             ratings: [],
             average_rating: 0,
-            rating_count: 0
+            rating_count: 0,
+            isLocalFallback: true
         }
     ];
 }
+
 
 
 function getSheetMusicLibrary() {
@@ -1896,12 +1869,42 @@ async function addSheetMusic() {
         
         console.log('Uploading with user_id:', userId);
         
-        const response = await uploadSheet(userId, title, metadata, fileUrl);
-        console.log('Upload response:', response);
-        
-        if (response?.error) {
-            throw new Error(response.error);
+        // Try to upload to backend
+        let response = null;
+        try {
+            response = await uploadSheet(userId, title, metadata, fileUrl);
+            console.log('Upload response:', response);
+        } catch (uploadError) {
+            console.warn('Backend upload failed:', uploadError);
+            // Continue with local storage
         }
+        
+        // Always save to localStorage as backup
+        const newItem = {
+            id: response?.id || Date.now().toString(), // Use UUID if available, otherwise timestamp
+            title: title,
+            composer: composer,
+            subtitle: subtitle,
+            genre: genre,
+            description: description,
+            uploadedBy: currentUserData?.username || 'Unknown',
+            uploadDate: new Date().toISOString(),
+            pdfData: fileUrl || '',
+            file_url: fileUrl || '',
+            comments: [],
+            ratings: [],
+            average_rating: 0,
+            rating_count: 0,
+            isLocalFallback: !response?.id // Mark as local if no backend ID
+        };
+        
+        // Save to localStorage
+        const items = getSheetMusicLibrary();
+        // Remove any existing item with same ID
+        const filteredItems = items.filter(item => item.id !== newItem.id);
+        filteredItems.push(newItem);
+        saveSheetMusicLibrary(filteredItems);
+        console.log('Saved to localStorage:', newItem);
         
         if (status) status.innerText = "Sheet music uploaded successfully!";
         
@@ -1916,16 +1919,12 @@ async function addSheetMusic() {
         // Refresh the catalog
         await renderCatalog();
         
-        // If we have an ID, try to open the uploaded sheet
-        if (response?.id) {
-            console.log('Opening uploaded sheet with ID:', response.id);
-            // Small delay to ensure catalog is rendered
-            setTimeout(() => {
-                showSheetMusicViewer(response.id);
-            }, 500);
-        } else {
-            console.log('No ID in response, showing catalog');
-        }
+        // Open the uploaded sheet
+        const sheetId = newItem.id;
+        console.log('Opening uploaded sheet with ID:', sheetId);
+        setTimeout(() => {
+            showSheetMusicViewer(sheetId);
+        }, 500);
         
     } catch (error) {
         console.error('Upload failed:', error);
@@ -1960,41 +1959,14 @@ async function showSheetMusicViewer(id) {
         return;
     }
     
-    // First, try to find the sheet in the catalog data
-    let item = null;
-    
-    // Try to fetch from backend
-    try {
-        item = await fetchSheetWithDetails(id);
-        console.log('Fetched item:', item);
-    } catch (error) {
-        console.warn('Error fetching sheet:', error);
-    }
-    
-    if (!item) {
-        // Try to find in localStorage
-        const localItems = getSheetMusicLibrary();
-        item = localItems.find(s => s.id === id);
-        if (item) {
-            console.log('Found in localStorage:', item);
-            item.isLocalFallback = true;
-        }
-    }
-    
-    if (!item) {
-        // Try demo data
-        const demoItems = getDemoSheets();
-        item = demoItems.find(s => s.id === id);
-        if (item) {
-            console.log('Found in demo data:', item);
-            item.isLocalFallback = true;
-        }
-    }
+    let item = await fetchSheetWithDetails(id);
     
     if (!item) {
         alert("Sheet music not found. It may have been deleted or moved.");
         return;
     }
+    
+    console.log('Displaying item:', item);
     
     currentSheetMusicId = id;
     currentSheetMusicItem = item;
@@ -2013,6 +1985,7 @@ async function showSheetMusicViewer(id) {
     
     renderSheetMusicViewer(item);
 }
+
 
 function closeSheetMusicViewer() {
     currentSheetMusicId = null;
