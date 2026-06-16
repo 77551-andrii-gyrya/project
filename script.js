@@ -31,87 +31,36 @@ function checkIsDeveloper(userData) {
 }
 
 // ===== SUPABASE AUTH FUNCTIONS =====
-async function signUp(email, password, username = null) {
-    if (!supabaseClient) {
-        throw new Error('Supabase client is not initialized');
-    }
+// ===== REGISTRATION VIA BACKEND (bypasses rate limits) =====
+async function signUpBackend(email, password, username) {
     try {
-        console.log('Attempting sign up for:', email);
+        console.log('Registering via backend for:', email);
         
-        const { data, error } = await supabaseClient.auth.signUp({
-            email,
-            password,
-            options: {
-                data: {
-                    username: username || email.split('@')[0]
-                },
-                emailRedirectTo: window.location.origin
-            }
+        const response = await fetch(`${API_BASE_URL}/auth/register`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                email: email,
+                password: password,
+                username: username
+            })
         });
         
-        console.log('SignUp response:', { data, error });
+        const data = await response.json();
+        console.log('Backend registration response:', data);
         
-        // Check for rate limit error
-        if (error) {
-            console.error('Sign up error:', error);
-            
-            // Handle rate limit specifically
-            if (error.message && (error.message.includes('rate limit') || error.status === 429)) {
-                // Create a specific error for rate limit
-                const rateLimitError = new Error('RATE_LIMIT');
-                rateLimitError.details = 'Too many registration attempts. Please wait 10-15 minutes and try again, or use a different IP address (e.g., mobile network).';
-                throw rateLimitError;
+        if (!response.ok) {
+            if (data.error === 'ALREADY_REGISTERED') {
+                const error = new Error('ALREADY_REGISTERED');
+                error.message = data.message || 'Email already registered';
+                throw error;
             }
-            
-            // Handle already registered
-            if (error.message && error.message.includes('already registered')) {
-                const registeredError = new Error('ALREADY_REGISTERED');
-                registeredError.details = 'This email is already registered. Please login instead.';
-                throw registeredError;
-            }
-            
-            throw error;
+            throw new Error(data.error || 'Registration failed');
         }
         
-        // If user was created successfully
-        if (data?.user) {
-            console.log('User created successfully:', data.user.id);
-            
-            const finalUsername = username || data.user.email.split('@')[0];
-            
-            // Try to create user_stats via backend
-            try {
-                console.log('Creating user_stats via backend...');
-                const response = await fetch(`${API_BASE_URL}/users/${data.user.id}/stats`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        user_id: data.user.id,
-                        email: data.user.email,
-                        username: finalUsername,
-                        password: password,
-                        isDev: false,
-                        total_sheets: 0,
-                        total_ratings: 0,
-                        total_comments: 0
-                    })
-                });
-                
-                if (response.ok) {
-                    const statsData = await response.json();
-                    console.log('User stats created via backend:', statsData);
-                    data.user.isDev = statsData.isDev || false;
-                } else {
-                    console.warn('Backend stats creation failed, status:', response.status);
-                }
-            } catch (backendError) {
-                console.warn('Backend stats creation error:', backendError);
-            }
-        }
-        
-        return { data, error };
+        return { data, error: null };
     } catch (error) {
-        console.error('Sign up error:', error);
+        console.error('Backend registration error:', error);
         return { data: null, error: error };
     }
 }
@@ -924,7 +873,7 @@ async function submitReg() {
         return;
     }
 
-    // Disable the register button to prevent multiple clicks
+    // Disable the register button
     const registerBtn = document.querySelector('#RegisterForm button[type="button"]');
     if (registerBtn) {
         registerBtn.disabled = true;
@@ -932,10 +881,11 @@ async function submitReg() {
     }
 
     try {
-        console.log('Attempting to sign up with Supabase...');
+        console.log('Attempting to register via backend...');
         
-        const { data, error } = await signUp(newEmail, newPassword, username);
-        console.log('Sign up response:', { data, error });
+        // Use backend registration to bypass rate limits
+        const { data, error } = await signUpBackend(newEmail, newPassword, username);
+        console.log('Registration response:', { data, error });
         
         // Re-enable the button
         if (registerBtn) {
@@ -944,32 +894,30 @@ async function submitReg() {
         }
         
         if (error) {
-            console.error('Sign up error:', error);
+            console.error('Registration error:', error);
             
-            // Handle specific error types
-            if (error.message === 'RATE_LIMIT') {
+            if (error.message === 'ALREADY_REGISTERED') {
                 if (status) {
                     status.innerHTML = `
-                        ⏳ <strong>Rate Limit Exceeded</strong><br>
-                        ${error.details || 'Please wait 10-15 minutes and try again.'}<br>
+                        📧 <strong>Email Already Registered</strong><br>
+                        ${error.message || 'Please login instead.'}<br>
                         <br>
-                        <strong>Alternative options:</strong><br>
-                        • Use a different network (e.g., mobile data instead of WiFi)<br>
-                        • Use a VPN to change your IP address<br>
-                        • Try logging in if you already have an account
+                        <button onclick="showLoginForm()" style="margin-top:10px;">Go to Login</button>
                     `;
                     status.style.color = "orange";
                 }
                 return;
             }
             
-            if (error.message === 'ALREADY_REGISTERED') {
+            if (error.message && error.message.includes('rate limit')) {
                 if (status) {
                     status.innerHTML = `
-                        📧 <strong>Email Already Registered</strong><br>
-                        ${error.details || 'Please login instead.'}<br>
+                        ⏳ <strong>Rate Limit Exceeded</strong><br>
+                        Please wait a few minutes and try again.<br>
                         <br>
-                        <button onclick="showLoginForm()" style="margin-top:10px;">Go to Login</button>
+                        <strong>Alternative:</strong><br>
+                        • Try logging in if you already have an account<br>
+                        • Use a different network or VPN
                     `;
                     status.style.color = "orange";
                 }
@@ -988,7 +936,7 @@ async function submitReg() {
             if (status) {
                 status.innerHTML = `
                     ✅ <strong>Registration Successful!</strong><br>
-                    Please check your email to verify your account.<br>
+                    ${data?.message || 'Please check your email to verify your account.'}<br>
                     <br>
                     <button onclick="showLoginForm()" style="margin-top:10px;">Go to Login</button>
                 `;
@@ -998,21 +946,6 @@ async function submitReg() {
         }
 
         console.log('User registered successfully:', user);
-
-        // Get isDev from the response or from backend
-        let isDev = user.isDev || false;
-        if (!isDev) {
-            try {
-                const statsResponse = await fetch(`${API_BASE_URL}/users/${user.id}/stats`);
-                if (statsResponse.ok) {
-                    const statsData = await statsResponse.json();
-                    isDev = statsData.isDev || false;
-                    console.log('Got isDev from backend:', isDev);
-                }
-            } catch (statsError) {
-                console.warn('Could not get stats from backend:', statsError);
-            }
-        }
 
         // Create user object for localStorage
         const savedUser = {
@@ -1026,26 +959,31 @@ async function submitReg() {
             notifications: [],
             messages: [],
             avatar: "Reference/profiledefault.png",
-            isDev: isDev
+            isDev: false
         };
         
         saveUserCredentials(savedUser);
         console.log('User saved to localStorage:', savedUser);
 
         if (status) {
-            status.innerHTML = isDev ? 
-                `✅ <strong>Registration Successful!</strong><br>You have been granted Developer status.` : 
-                `✅ <strong>Registration Successful!</strong><br>Welcome, ${username}! You are now logged in.`;
+            status.innerHTML = `
+                ✅ <strong>Registration Successful!</strong><br>
+                Welcome, ${username}! You are now logged in.
+            `;
             status.style.color = "green";
         }
         
-        if (isDev) {
-            alert("🎉 Welcome! You have been granted Developer permissions.");
-        } else {
-            alert("🎉 Registration successful! Welcome, " + username + "!");
-        }
+        alert("🎉 Registration successful! Welcome, " + username + "!");
         
-        UserLoggedIn(savedUser);
+        // If we have a session, log the user in
+        if (data?.session) {
+            // Set the session in Supabase client
+            supabaseClient.auth.setSession(data.session);
+            UserLoggedIn(savedUser);
+        } else {
+            // Just save the user data
+            UserLoggedIn(savedUser);
+        }
         
         if (loginFormHTML) loginFormHTML.style.display = "none";
         if (registerFormHTML) registerFormHTML.style.display = "none";
@@ -1076,7 +1014,6 @@ async function submitReg() {
         }
     }
 }
-
 function setLoginStatus(message) {
     const status = document.getElementById("LoginStatus");
     if (status) {

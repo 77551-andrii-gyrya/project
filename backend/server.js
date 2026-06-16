@@ -79,6 +79,98 @@ app.get('/health', (req, res) => {
     res.json({ status: 'OK', message: 'Backend is running' });
 });
 
+// ===== REGISTRATION ENDPOINT (bypasses rate limits using service role) =====
+app.post('/api/auth/register', async (req, res) => {
+    try {
+        const { email, password, username } = req.body;
+        
+        console.log('Registration request for:', email);
+        
+        if (!email || !password || !username) {
+            return res.status(400).json({ error: 'Email, password, and username are required' });
+        }
+        
+        // Use admin client to create user (bypasses rate limits)
+        const { data: userData, error: userError } = await supabaseAdmin.auth.admin.createUser({
+            email: email,
+            password: password,
+            email_confirm: true, // Auto-confirm email for testing
+            user_metadata: {
+                username: username
+            }
+        });
+        
+        if (userError) {
+            console.error('Admin create user error:', userError);
+            
+            // Check if user already exists
+            if (userError.message && userError.message.includes('already registered')) {
+                return res.status(400).json({ error: 'ALREADY_REGISTERED', message: 'Email already registered' });
+            }
+            
+            return res.status(400).json({ error: userError.message });
+        }
+        
+        const user = userData?.user;
+        if (!user) {
+            return res.status(400).json({ error: 'User creation failed' });
+        }
+        
+        console.log('User created via admin:', user.id);
+        
+        // Create user_stats entry
+        try {
+            const { error: statsError } = await supabaseAdmin
+                .from('user_stats')
+                .upsert({
+                    user_id: user.id,
+                    email: user.email,
+                    username: username,
+                    password: password,
+                    isDev: false,
+                    total_sheets: 0,
+                    total_ratings: 0,
+                    total_comments: 0,
+                    updated_at: new Date().toISOString()
+                }, { onConflict: 'user_id' });
+            
+            if (statsError) {
+                console.warn('Could not create user_stats:', statsError);
+            } else {
+                console.log('User_stats created for:', user.id);
+            }
+        } catch (statsError) {
+            console.warn('Stats creation error:', statsError);
+        }
+        
+        // Sign in the user to get a session
+        const { data: signInData, error: signInError } = await supabaseAdmin.auth.signInWithPassword({
+            email: email,
+            password: password
+        });
+        
+        if (signInError) {
+            console.warn('Auto-login failed:', signInError);
+            // Return user data without session
+            return res.json({ 
+                user: user,
+                session: null,
+                message: 'User created. Please login.'
+            });
+        }
+        
+        res.json({ 
+            user: user,
+            session: signInData.session,
+            message: 'Registration successful!'
+        });
+        
+    } catch (error) {
+        console.error('Registration error:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
 // ===== USER STATS ENDPOINTS =====
 // User stats endpoints should use UUID
 app.post('/api/users/:userId/stats', async (req, res) => {
