@@ -16,6 +16,13 @@ const SUPABASE_ANON_KEY = 'sb_publishable_r5Ifong7uapdREynXDoWfQ_MFwoF6YG';
 const SUPABASE_STORAGE_BUCKET = 'sheet-music';
 let supabaseClient = null;
 
+// Get all users
+let users = JSON.parse(localStorage.getItem("savedUsers") || "[]");
+// Remove the user with the problematic username
+users = users.filter(u => u.username !== "the_username");
+// Save back
+localStorage.setItem("savedUsers", JSON.stringify(users));
+
 function initSupabaseClient() {
     if (typeof supabase !== 'undefined' && supabase?.createClient) {
         supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
@@ -35,11 +42,16 @@ async function signUp(email, password) {
     if (!supabaseClient) {
         throw new Error('Supabase client is not initialized');
     }
-    const { data, error } = await supabaseClient.auth.signUp({
-        email,
-        password,
-    });
-    return { data, error };
+    try {
+        const { data, error } = await supabaseClient.auth.signUp({
+            email,
+            password,
+        });
+        return { data, error };
+    } catch (error) {
+        console.error('Sign up error:', error);
+        return { data: null, error: error };
+    }
 }
 
 async function signIn(email, password) {
@@ -831,12 +843,14 @@ async function submitReg() {
         return;
     }
 
+    // Check if username already exists in localStorage
     const existingUser = findUser(username);
     if (existingUser) {
         if (status) status.innerText = "Username already taken. Please choose another.";
         return;
     }
 
+    // Check if email already exists in localStorage
     const users = getSavedUsers();
     const existingEmail = users.find(u => u.email === newEmail);
     if (existingEmail) {
@@ -844,10 +858,27 @@ async function submitReg() {
         return;
     }
 
+    // Check if email already exists in Supabase Auth
+    try {
+        // Try to sign in with the email to check if it exists
+        const { data: signInData, error: signInError } = await signIn(newEmail, newPassword);
+        if (!signInError && signInData?.user) {
+            if (status) status.innerText = "Email already registered in Supabase. Please login.";
+            return;
+        }
+    } catch (error) {
+        // This is expected - if sign in fails, the email is not registered
+        console.log('Email check: Not registered in Supabase yet');
+    }
+
     try {
         const { data, error } = await signUp(newEmail, newPassword);
         if (error) {
-            if (status) status.innerText = error.message || "Registration failed.";
+            if (error.message.includes('already registered')) {
+                if (status) status.innerText = "Email already registered in Supabase. Please login.";
+            } else {
+                if (status) status.innerText = error.message || "Registration failed.";
+            }
             return;
         }
 
@@ -859,6 +890,7 @@ async function submitReg() {
             return;
         }
 
+        // Check if this user should be a developer (first user)
         const allUsers = getSavedUsers();
         const existingDev = allUsers.find(u => u.isDev === true);
         const shouldBeDev = allUsers.length === 0 && !existingDev;
@@ -867,6 +899,7 @@ async function submitReg() {
             id: user.id,
             username: username,
             email: newEmail,
+            password: newPassword, // Store for local session
             ip: await retrieveIP(),
             lastLogin: new Date().toISOString(),
             banned: false,
@@ -878,6 +911,7 @@ async function submitReg() {
         
         saveUserCredentials(savedUser);
 
+        // Save user stats to Supabase
         try {
             await fetch(`${API_BASE_URL}/users/${user.id}/stats`, {
                 method: 'POST',
@@ -915,7 +949,8 @@ async function submitReg() {
         document.getElementById("confirmPassword").value = "";
         
     } catch (error) {
-        if (status) status.innerText = error.message || "Registration failed.";
+        console.error('Registration error:', error);
+        if (status) status.innerText = error.message || "Registration failed. Please try again.";
     }
 }
 
