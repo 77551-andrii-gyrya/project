@@ -57,12 +57,17 @@ async function signUp(email, password, username = null) {
             
             // Handle rate limit specifically
             if (error.message && (error.message.includes('rate limit') || error.status === 429)) {
-                throw new Error('RATE_LIMIT: Too many registration attempts. Please wait 5-10 minutes and try again, or use a different email address.');
+                // Create a specific error for rate limit
+                const rateLimitError = new Error('RATE_LIMIT');
+                rateLimitError.details = 'Too many registration attempts. Please wait 10-15 minutes and try again, or use a different IP address (e.g., mobile network).';
+                throw rateLimitError;
             }
             
             // Handle already registered
             if (error.message && error.message.includes('already registered')) {
-                throw new Error('ALREADY_REGISTERED: This email is already registered. Please login instead.');
+                const registeredError = new Error('ALREADY_REGISTERED');
+                registeredError.details = 'This email is already registered. Please login instead.';
+                throw registeredError;
             }
             
             throw error;
@@ -913,21 +918,21 @@ async function submitReg() {
     const existingEmail = users.find(u => u.email === newEmail);
     if (existingEmail) {
         if (status) {
-            status.innerText = "Email already registered locally. Please login or use another email.";
+            status.innerText = "Email already registered. Please login or use another email.";
             status.style.color = "red";
         }
         return;
     }
 
+    // Disable the register button to prevent multiple clicks
+    const registerBtn = document.querySelector('#RegisterForm button[type="button"]');
+    if (registerBtn) {
+        registerBtn.disabled = true;
+        registerBtn.innerText = "Registering...";
+    }
+
     try {
         console.log('Attempting to sign up with Supabase...');
-        
-        // Disable the register button to prevent multiple clicks
-        const registerBtn = document.querySelector('#RegisterForm button[type="button"]');
-        if (registerBtn) {
-            registerBtn.disabled = true;
-            registerBtn.innerText = "Registering...";
-        }
         
         const { data, error } = await signUp(newEmail, newPassword, username);
         console.log('Sign up response:', { data, error });
@@ -942,28 +947,30 @@ async function submitReg() {
             console.error('Sign up error:', error);
             
             // Handle specific error types
-            if (error.message && error.message.includes('RATE_LIMIT')) {
+            if (error.message === 'RATE_LIMIT') {
                 if (status) {
-                    status.innerText = "⏳ Too many registration attempts. Please wait 5-10 minutes and try again, or use a different email address.";
+                    status.innerHTML = `
+                        ⏳ <strong>Rate Limit Exceeded</strong><br>
+                        ${error.details || 'Please wait 10-15 minutes and try again.'}<br>
+                        <br>
+                        <strong>Alternative options:</strong><br>
+                        • Use a different network (e.g., mobile data instead of WiFi)<br>
+                        • Use a VPN to change your IP address<br>
+                        • Try logging in if you already have an account
+                    `;
                     status.style.color = "orange";
                 }
                 return;
             }
             
-            if (error.message && error.message.includes('ALREADY_REGISTERED')) {
+            if (error.message === 'ALREADY_REGISTERED') {
                 if (status) {
-                    status.innerText = "📧 This email is already registered. Please login instead.";
-                    status.style.color = "orange";
-                }
-                // Show login form
-                if (loginFormHTML) loginFormHTML.style.display = "block";
-                if (registerFormHTML) registerFormHTML.style.display = "none";
-                return;
-            }
-            
-            if (error.status === 429 || (error.message && error.message.includes('rate limit'))) {
-                if (status) {
-                    status.innerText = "⏳ Rate limit exceeded. Please wait a few minutes and try again.";
+                    status.innerHTML = `
+                        📧 <strong>Email Already Registered</strong><br>
+                        ${error.details || 'Please login instead.'}<br>
+                        <br>
+                        <button onclick="showLoginForm()" style="margin-top:10px;">Go to Login</button>
+                    `;
                     status.style.color = "orange";
                 }
                 return;
@@ -979,11 +986,14 @@ async function submitReg() {
         const user = data?.user;
         if (!user) {
             if (status) {
-                status.innerText = "✅ Registration successful! Please check your email to verify your account.";
+                status.innerHTML = `
+                    ✅ <strong>Registration Successful!</strong><br>
+                    Please check your email to verify your account.<br>
+                    <br>
+                    <button onclick="showLoginForm()" style="margin-top:10px;">Go to Login</button>
+                `;
                 status.style.color = "green";
             }
-            if (registerFormHTML) registerFormHTML.style.display = "none";
-            if (loginFormHTML) loginFormHTML.style.display = "block";
             return;
         }
 
@@ -1022,43 +1032,11 @@ async function submitReg() {
         saveUserCredentials(savedUser);
         console.log('User saved to localStorage:', savedUser);
 
-        // Check if user_stats was created
-        let statsCreated = false;
-        try {
-            const checkResponse = await fetch(`${API_BASE_URL}/users/${user.id}/stats`);
-            statsCreated = checkResponse.ok;
-            if (!statsCreated) {
-                // Try to create it again
-                const createResponse = await fetch(`${API_BASE_URL}/users/${user.id}/stats`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        user_id: user.id,
-                        email: newEmail,
-                        username: username,
-                        password: newPassword,
-                        isDev: isDev,
-                        total_sheets: 0,
-                        total_ratings: 0,
-                        total_comments: 0
-                    })
-                });
-                statsCreated = createResponse.ok;
-            }
-        } catch (e) {
-            console.warn('Could not check/update stats:', e);
-        }
-
         if (status) {
-            if (!statsCreated) {
-                status.innerText = "✅ Registration successful! Please log in to complete your profile setup.";
-                status.style.color = "orange";
-            } else {
-                status.innerText = isDev ? 
-                    "✅ Registration successful! You have been granted Developer status." : 
-                    "✅ Registration successful! You are now logged in.";
-                status.style.color = "green";
-            }
+            status.innerHTML = isDev ? 
+                `✅ <strong>Registration Successful!</strong><br>You have been granted Developer status.` : 
+                `✅ <strong>Registration Successful!</strong><br>Welcome, ${username}! You are now logged in.`;
+            status.style.color = "green";
         }
         
         if (isDev) {
@@ -1087,7 +1065,6 @@ async function submitReg() {
         console.error('Registration error:', error);
         
         // Re-enable the button
-        const registerBtn = document.querySelector('#RegisterForm button[type="button"]');
         if (registerBtn) {
             registerBtn.disabled = false;
             registerBtn.innerText = "Register";

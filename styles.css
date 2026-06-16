@@ -9,6 +9,38 @@ body {
     color: #222;
 }
 
+#RegisterStatus {
+    padding: 10px;
+    border-radius: 8px;
+    margin-top: 10px;
+}
+
+#RegisterStatus .rate-limit {
+    background: #fff3cd;
+    border: 1px solid #ffc107;
+    padding: 15px;
+    border-radius: 8px;
+}
+
+#RegisterStatus .rate-limit button {
+    background: #ffc107;
+    color: #333;
+}
+
+#RegisterStatus .success {
+    background: #d4edda;
+    border: 1px solid #28a745;
+    padding: 15px;
+    border-radius: 8px;
+}
+
+#RegisterStatus .error {
+    background: #f8d7da;
+    border: 1px solid #dc3545;
+    padding: 15px;
+    border-radius: 8px;
+}
+
 #kontrolki {
     background: #203547;
     color: #f7f7f7;
