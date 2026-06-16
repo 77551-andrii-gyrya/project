@@ -205,54 +205,114 @@ app.post('/api/users/:userId/stats', async (req, res) => {
 });
 
 // ===== SHEETS ENDPOINTS =====
-app.get('/api/sheets', async (req, res) => {
+app.get('/api/sheets/:sheetId', async (req, res) => {
     try {
-        const { userId } = req.query;
-        let query = supabase.from('sheets').select('*');
-
-        if (userId) {
-            query = query.eq('user_id', userId);
-        }
-
-        const { data, error } = await query.order('created_at', { ascending: false });
-        if (error) throw error;
-        res.json(data || []);
-    } catch (error) {
-        res.status(400).json({ error: error.message });
-    }
-});
-
-app.post('/api/sheets', async (req, res) => {
-    try {
-        const { user_id, title, content, file_url } = req.body;
+        const { sheetId } = req.params;
+        console.log('Fetching sheet with ID:', sheetId);
         
-        console.log('Creating sheet:', { user_id, title, content, file_url });
-
-        const contentStr = typeof content === 'string' ? content : JSON.stringify(content || {});
-
-        const { data, error } = await supabaseAdmin
+        // First, try to find it in the database
+        const { data, error } = await supabase
             .from('sheets')
-            .insert([{
-                user_id: user_id,
-                title: title,
-                content: contentStr,
-                file_url: file_url,
-                created_at: new Date()
-            }])
-            .select();
+            .select('*')
+            .eq('id', sheetId)
+            .maybeSingle();
 
         if (error) {
-            console.error('Supabase error:', error);
+            console.error('Database error:', error);
             return res.status(400).json({ error: error.message });
         }
         
-        console.log('Sheet created:', data);
-        res.json(data[0]);
+        if (!data) {
+            // If not found in database, check if it's a local ID
+            console.log('Sheet not found in database, checking local storage...');
+            
+            // Try to parse as number for local IDs
+            const localId = parseInt(sheetId);
+            if (!isNaN(localId)) {
+                // Check if it's a demo sheet
+                const demoSheets = getDemoSheets();
+                const demoSheet = demoSheets.find(s => s.id === sheetId);
+                if (demoSheet) {
+                    console.log('Found demo sheet:', demoSheet.title);
+                    return res.json(demoSheet);
+                }
+            }
+            
+            return res.status(404).json({ error: 'Sheet not found' });
+        }
+        
+        // Add signed URL if file_url exists
+        let download_url = data.file_url;
+        if (data.file_url) {
+            try {
+                const { data: signedData } = await supabase.storage
+                    .from('sheet-music')
+                    .createSignedUrl(data.file_url.split('/').pop(), 3600);
+                if (signedData?.signedUrl) {
+                    download_url = signedData.signedUrl;
+                }
+            } catch (e) {
+                console.warn('Could not generate signed URL:', e);
+            }
+        }
+        
+        const sheet = {
+            ...data,
+            download_url: download_url,
+            composer: data.content ? JSON.parse(data.content)?.composer || '' : '',
+            subtitle: data.content ? JSON.parse(data.content)?.subtitle || '' : '',
+            genre: data.content ? JSON.parse(data.content)?.genre || '' : '',
+            description: data.content ? JSON.parse(data.content)?.description || '' : ''
+        };
+        
+        res.json(sheet);
     } catch (error) {
         console.error('Server error:', error);
         res.status(500).json({ error: error.message });
     }
 });
+
+// Helper function for demo sheets
+function getDemoSheets() {
+    return [
+        {
+            id: '1',
+            title: 'Für Elise',
+            composer: 'Ludwig van Beethoven',
+            subtitle: 'Bagatelle No. 25',
+            genre: 'Classical',
+            description: 'One of Beethoven\'s most popular compositions',
+            uploadedBy: 'Demo User',
+            uploadDate: new Date().toISOString(),
+            pdfData: 'https://duuebhwxgqnklfwqrnon.supabase.co/storage/v1/object/public/sheet-music/sample.pdf',
+            comments: [
+                { user: 'User1', text: 'Great piece!', date: new Date().toISOString() },
+                { user: 'User2', text: 'Love this!', date: new Date().toISOString() }
+            ],
+            ratings: [
+                { user: 'User1', value: 5, date: new Date().toISOString() },
+                { user: 'User2', value: 4, date: new Date().toISOString() }
+            ],
+            average_rating: 4.5,
+            rating_count: 2
+        },
+        {
+            id: '2',
+            title: 'Clair de Lune',
+            composer: 'Claude Debussy',
+            subtitle: 'Suite bergamasque, L. 75, No. 3',
+            genre: 'Classical',
+            description: 'One of Debussy\'s most famous piano pieces',
+            uploadedBy: 'Demo User',
+            uploadDate: new Date().toISOString(),
+            pdfData: '',
+            comments: [],
+            ratings: [],
+            average_rating: 0,
+            rating_count: 0
+        }
+    ];
+}
 
 // ===== STORAGE UPLOAD ENDPOINT =====
 app.post('/api/storage/upload', async (req, res) => {
