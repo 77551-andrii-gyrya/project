@@ -323,16 +323,22 @@ async function getSheetDetails(sheetId) {
     return data;
 }
 
+// ===== COMMENTS FUNCTIONS =====
 async function getComments(sheetId) {
-    const response = await fetch(`${API_BASE_URL}/sheets/${sheetId}/comments`);
-    if (!response.ok) {
-        throw new Error(`API error: ${response.status}`);
+    try {
+        const response = await fetch(`${API_BASE_URL}/sheets/${sheetId}/comments`);
+        if (!response.ok) {
+            throw new Error(`API error: ${response.status}`);
+        }
+        const data = await response.json();
+        if (data?.error) {
+            throw new Error(data.error);
+        }
+        return Array.isArray(data) ? data : [];
+    } catch (error) {
+        console.error('Error fetching comments:', error);
+        return [];
     }
-    const data = await response.json();
-    if (data?.error) {
-        throw new Error(data.error);
-    }
-    return data;
 }
 
 async function addComment(sheetId, userId, content) {
@@ -341,11 +347,12 @@ async function addComment(sheetId, userId, content) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
             user_id: userId,
-            content
+            content: content
         })
     });
     if (!response.ok) {
-        throw new Error(`API error: ${response.status}`);
+        const errorData = await response.json();
+        throw new Error(errorData.error || `API error: ${response.status}`);
     }
     const data = await response.json();
     if (data?.error) {
@@ -354,30 +361,66 @@ async function addComment(sheetId, userId, content) {
     return data;
 }
 
-async function getRatings(sheetId) {
-    const response = await fetch(`${API_BASE_URL}/sheets/${sheetId}/ratings`);
+async function deleteComment(commentId) {
+    const response = await fetch(`${API_BASE_URL}/comments/${commentId}`, {
+        method: 'DELETE'
+    });
     if (!response.ok) {
-        throw new Error(`API error: ${response.status}`);
+        const errorData = await response.json();
+        throw new Error(errorData.error || `API error: ${response.status}`);
     }
     const data = await response.json();
     if (data?.error) {
         throw new Error(data.error);
     }
-    return Array.isArray(data) ? data : [];
+    return data;
 }
 
-async function addRating(sheetId, userId, ratingValue, comment = '') {
+// ===== RATINGS FUNCTIONS =====
+async function getRatings(sheetId) {
+    try {
+        const response = await fetch(`${API_BASE_URL}/sheets/${sheetId}/ratings`);
+        if (!response.ok) {
+            throw new Error(`API error: ${response.status}`);
+        }
+        const data = await response.json();
+        if (data?.error) {
+            throw new Error(data.error);
+        }
+        return data;
+    } catch (error) {
+        console.error('Error fetching ratings:', error);
+        return { ratings: [], average_rating: 0, rating_count: 0 };
+    }
+}
+
+async function addRating(sheetId, userId, ratingValue) {
     const response = await fetch(`${API_BASE_URL}/sheets/${sheetId}/ratings`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
             user_id: userId,
-            rating_value: ratingValue,
-            comment
+            rating_value: ratingValue
         })
     });
     if (!response.ok) {
-        throw new Error(`API error: ${response.status}`);
+        const errorData = await response.json();
+        throw new Error(errorData.error || `API error: ${response.status}`);
+    }
+    const data = await response.json();
+    if (data?.error) {
+        throw new Error(data.error);
+    }
+    return data;
+}
+
+async function deleteRating(ratingId) {
+    const response = await fetch(`${API_BASE_URL}/ratings/${ratingId}`, {
+        method: 'DELETE'
+    });
+    if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || `API error: ${response.status}`);
     }
     const data = await response.json();
     if (data?.error) {
@@ -1557,19 +1600,53 @@ async function fetchCatalogItems() {
 }
 
 async function fetchSheetWithDetails(sheetId) {
-    console.log('Fetching sheet with ID:', sheetId, 'Type:', typeof sheetId);
+    console.log('Fetching sheet with details for ID:', sheetId);
     
-    // First, check if it's a UUID (looks like a UUID pattern)
+    // First, check if it's a UUID
     const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sheetId);
-    console.log('Is UUID:', isUUID);
     
-    // If it's a UUID, try to fetch from backend
+    // Try to fetch from backend if it's a UUID
     if (isUUID) {
         try {
             const sheet = await getSheetDetails(sheetId);
             if (sheet) {
-                console.log('Found in backend:', sheet);
-                return normalizeSheetItem(sheet);
+                console.log('Sheet found in backend:', sheet);
+                const item = normalizeSheetItem(sheet);
+                
+                // Fetch comments and ratings
+                try {
+                    const commentsData = await getComments(sheetId);
+                    const ratingsData = await getRatings(sheetId);
+                    
+                    item.comments = Array.isArray(commentsData) 
+                        ? commentsData.map(comment => ({
+                            id: comment.id,
+                            user: comment.username || comment.user_id || 'Unknown',
+                            text: comment.content || '',
+                            date: comment.created_at || new Date().toISOString(),
+                            user_id: comment.user_id
+                        }))
+                        : [];
+                    
+                    item.ratings = ratingsData?.ratings 
+                        ? ratingsData.ratings.map(rating => ({
+                            id: rating.id,
+                            user: rating.username || rating.user_id || 'Unknown',
+                            value: rating.rating_value || 0,
+                            date: rating.created_at || new Date().toISOString(),
+                            user_id: rating.user_id
+                        }))
+                        : [];
+                    
+                    item.average_rating = ratingsData?.average_rating || 0;
+                    item.rating_count = ratingsData?.rating_count || 0;
+                } catch (error) {
+                    console.warn('Could not fetch comments/ratings:', error);
+                    item.comments = [];
+                    item.ratings = [];
+                }
+                
+                return item;
             }
         } catch (error) {
             console.warn('Backend sheet load failed:', error);
@@ -2030,7 +2107,6 @@ function renderSheetMusicViewer(item) {
     
     const pdfEl = document.getElementById("ViewerPdf");
     if (pdfEl) {
-        // Use the file_url or pdfData
         const pdfSrc = item.file_url || item.pdfData || '';
         console.log('PDF source:', pdfSrc);
         pdfEl.src = pdfSrc;
@@ -2042,50 +2118,90 @@ function renderSheetMusicViewer(item) {
         descContainer.innerHTML = descriptionHtml;
     }
 
+    // ===== COMMENTS SECTION =====
     const commentsSection = document.getElementById("ViewerComments");
     const commentsHtml = document.createElement("div");
-    commentsHtml.innerHTML = `<h3>Comments</h3>`;
+    commentsHtml.innerHTML = `<h3>Comments (${item.comments?.length || 0})</h3>`;
     const commentsList = document.createElement("div");
-    
-    // Check if this is a real database item or a local fallback
-    const isRealItem = !item.isLocalFallback && !item.isStorageOnly;
-    console.log('Is real item:', isRealItem);
     
     if (item.comments && item.comments.length > 0) {
         item.comments.slice().reverse().forEach(comment => {
             const div = document.createElement("div");
-            div.style.borderBottom = "1px solid #ccc";
-            div.style.padding = "6px 0";
-            div.innerText = `${comment.user} (${new Date(comment.date).toLocaleString()}): ${comment.text}`;
+            div.style.borderBottom = "1px solid #eee";
+            div.style.padding = "10px 0";
+            div.style.marginBottom = "5px";
+            
+            const userSpan = document.createElement("strong");
+            userSpan.innerText = comment.user || 'Unknown';
+            userSpan.style.color = "#203547";
+            
+            const dateSpan = document.createElement("span");
+            dateSpan.style.color = "#999";
+            dateSpan.style.fontSize = "0.8rem";
+            dateSpan.style.marginLeft = "10px";
+            dateSpan.innerText = new Date(comment.date).toLocaleString();
+            
+            const textSpan = document.createElement("div");
+            textSpan.innerText = comment.text;
+            textSpan.style.marginTop = "5px";
+            
+            // Delete button for own comments
+            if (isUserLoggedIn && comment.user_id === currentUserData?.id && !comment.isLocal) {
+                const deleteBtn = document.createElement("button");
+                deleteBtn.type = "button";
+                deleteBtn.innerText = "Delete";
+                deleteBtn.style.fontSize = "0.7rem";
+                deleteBtn.style.padding = "2px 8px";
+                deleteBtn.style.marginLeft = "10px";
+                deleteBtn.style.backgroundColor = "#dc3545";
+                deleteBtn.onclick = () => deleteCommentHandler(comment.id);
+                div.appendChild(deleteBtn);
+            }
+            
+            // Local indicator
+            if (comment.isLocal) {
+                const localSpan = document.createElement("span");
+                localSpan.innerText = " (local)";
+                localSpan.style.color = "#ffc107";
+                localSpan.style.fontSize = "0.7rem";
+                div.appendChild(localSpan);
+            }
+            
+            div.appendChild(userSpan);
+            div.appendChild(dateSpan);
+            div.appendChild(textSpan);
             commentsList.appendChild(div);
         });
         commentsHtml.appendChild(commentsList);
     } else {
-        commentsList.innerText = "No comments yet.";
-        commentsHtml.appendChild(commentsList);
+        const emptyP = document.createElement("p");
+        emptyP.style.color = "#666";
+        emptyP.innerText = "No comments yet. Be the first to comment!";
+        commentsHtml.appendChild(emptyP);
     }
     
-    // Show message for local fallback items
-    if (item.isLocalFallback || item.isStorageOnly) {
+    // Add comment form
+    if (isUserLoggedIn && !item.isLocalFallback) {
+        const commentBox = document.createElement("div");
+        commentBox.style.marginTop = "15px";
+        commentBox.style.padding = "15px";
+        commentBox.style.backgroundColor = "#f8f9fa";
+        commentBox.style.borderRadius = "8px";
+        commentBox.innerHTML = `
+            <textarea id="CommentText" rows="3" placeholder="Write your comment..." style="width:100%;padding:10px;border-radius:8px;border:1px solid #ddd;"></textarea>
+            <br>
+            <button type="button" onclick="submitComment()" style="margin-top:10px;">Add Comment</button>
+        `;
+        commentsHtml.appendChild(commentBox);
+    } else if (item.isLocalFallback) {
         const note = document.createElement("p");
-        note.style.color = "#a00";
-        note.style.marginTop = "10px";
+        note.style.color = "#856404";
         note.style.padding = "10px";
         note.style.backgroundColor = "#fff3cd";
         note.style.borderRadius = "8px";
         note.style.border = "1px solid #ffc107";
-        
-        if (item.isLocalFallback) {
-            note.innerText = "⚠️ This is a local copy. Comments and ratings are saved locally and may not be visible to other users.";
-        } else {
-            note.innerText = "⚠️ This entry is from storage only. Comments and ratings are not available.";
-        }
+        note.innerText = "ℹ️ This is a local copy. Comments are saved locally.";
         commentsHtml.appendChild(note);
-    } else if (isUserLoggedIn) {
-        const commentBox = document.createElement("div");
-        commentBox.style.marginTop = "10px";
-        commentBox.innerHTML = `<textarea id="CommentText" rows="3" placeholder="Write your comment..."></textarea><br><button type="button" onclick="submitComment()">Add Comment</button>`;
-        commentsHtml.appendChild(commentBox);
     }
     
     if (commentsSection) {
@@ -2093,25 +2209,69 @@ function renderSheetMusicViewer(item) {
         commentsSection.appendChild(commentsHtml);
     }
 
+    // ===== RATINGS SECTION =====
     const ratingSection = document.getElementById("ViewerRating");
-    const averageRating = item.ratings && item.ratings.length > 0
-        ? (item.ratings.reduce((sum, r) => sum + r.value, 0) / item.ratings.length).toFixed(1)
-        : item.average_rating ? parseFloat(item.average_rating).toFixed(1) : "Not rated yet";
+    const averageRating = item.average_rating 
+        ? parseFloat(item.average_rating).toFixed(1) 
+        : "Not rated yet";
+    const ratingCount = item.rating_count || 0;
     
-    let ratingHtml = `<h3>Rating</h3><p>Average: ${averageRating}</p>`;
+    let ratingHtml = `<h3>Rating</h3>`;
+    ratingHtml += `<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">`;
+    ratingHtml += `<span style="font-size:2rem;font-weight:bold;">${averageRating}</span>`;
+    ratingHtml += `<span style="color:#666;">(${ratingCount} ratings)</span>`;
+    ratingHtml += `</div>`;
     
-    // Show message for local fallback items
-    if (item.isLocalFallback || item.isStorageOnly) {
-        ratingHtml += `<p style="color:#a00;padding:10px;background-color:#fff3cd;border-radius:8px;border:1px solid #ffc107;">⚠️ Ratings are saved locally and may not be visible to other users.</p>`;
-    } else if (isUserLoggedIn) {
-        ratingHtml += `<label for="RatingValue">Your rating:</label> <select id="RatingValue"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option></select> <button type="button" onclick="submitRating()">Rate</button>`;
+    // Show star ratings
+    if (item.average_rating > 0) {
+        const fullStars = Math.floor(item.average_rating);
+        const hasHalfStar = item.average_rating % 1 >= 0.5;
+        ratingHtml += `<div style="font-size:1.5rem;color:#ffc107;">`;
+        for (let i = 0; i < fullStars; i++) {
+            ratingHtml += `★`;
+        }
+        if (hasHalfStar) {
+            ratingHtml += `☆`;
+        }
+        ratingHtml += `</div>`;
+    }
+    
+    // User's current rating
+    if (isUserLoggedIn && item.ratings) {
+        const userRating = item.ratings.find(r => r.user_id === currentUserData.id || r.user === currentUserData.username);
+        if (userRating) {
+            ratingHtml += `<p style="color:#666;font-size:0.9rem;">Your rating: <strong>${userRating.value} ★</strong></p>`;
+        }
+    }
+    
+    // Rating form
+    if (isUserLoggedIn && !item.isLocalFallback && !item.isStorageOnly) {
+        ratingHtml += `<div style="margin-top:10px;">`;
+        ratingHtml += `<label for="RatingValue" style="display:block;margin-bottom:5px;">Your rating:</label>`;
+        ratingHtml += `<select id="RatingValue" style="padding:8px;border-radius:8px;border:1px solid #ddd;">`;
+        for (let i = 1; i <= 5; i++) {
+            ratingHtml += `<option value="${i}">${i} ★</option>`;
+        }
+        ratingHtml += `</select>`;
+        ratingHtml += ` <button type="button" onclick="submitRating()" style="margin-left:10px;">Rate</button>`;
+        ratingHtml += `</div>`;
+    } else if (item.isLocalFallback) {
+        const note = document.createElement("p");
+        note.style.color = "#856404";
+        note.style.padding = "10px";
+        note.style.backgroundColor = "#fff3cd";
+        note.style.borderRadius = "8px";
+        note.style.border = "1px solid #ffc107";
+        note.innerText = "ℹ️ This is a local copy. Ratings are saved locally.";
+        ratingHtml += note.outerHTML;
     }
     
     if (ratingSection) ratingSection.innerHTML = ratingHtml;
 
+    // ===== EDIT SECTION =====
     const editSection = document.getElementById("ViewerEdit");
     const editButton = document.getElementById("ViewerEditToggle");
-    if (isItemOwner(item) && !item.isLocalFallback) {
+    if (isItemOwner(item) && !item.isLocalFallback && !item.isStorageOnly) {
         if (editButton) editButton.style.display = "inline-block";
         if (editSection) {
             editSection.innerHTML = `
@@ -2145,16 +2305,23 @@ function renderSheetMusicViewer(item) {
     } else {
         if (editButton) editButton.style.display = "none";
         if (editSection) editSection.innerHTML = "";
-        if (item.isLocalFallback) {
-            const note = document.createElement("p");
-            note.style.color = "#666";
-            note.style.padding = "10px";
-            note.style.backgroundColor = "#e9ecef";
-            note.style.borderRadius = "8px";
-            note.innerText = "ℹ️ This is a local copy. Edit and delete features are disabled for local copies.";
-            if (editSection) editSection.innerHTML = '';
-            if (editSection) editSection.appendChild(note);
+    }
+}
+
+// Delete comment handler
+async function deleteCommentHandler(commentId) {
+    if (!confirm("Delete this comment?")) return;
+    try {
+        await deleteComment(commentId);
+        // Refresh the sheet
+        const item = await fetchSheetWithDetails(currentSheetMusicId);
+        if (item) {
+            renderSheetMusicViewer(item);
         }
+        alert("Comment deleted!");
+    } catch (error) {
+        console.error('Delete failed:', error);
+        alert(`Could not delete comment: ${error.message}`);
     }
 }
 
@@ -2246,23 +2413,48 @@ async function submitComment() {
         alert("Log in to comment.");
         return;
     }
+    
     const commentText = document.getElementById("CommentText")?.value?.trim() || "";
     if (!commentText) {
         alert("Enter a comment.");
         return;
     }
-    try {
-        if (currentSheetMusicItem?.isLocalFallback) {
-            throw new Error('Comments are not available for local fallback items.');
+    
+    // Check if it's a local fallback item
+    if (currentSheetMusicItem?.isLocalFallback) {
+        // Save comment locally
+        const items = getSheetMusicLibrary();
+        const item = items.find(i => i.id === currentSheetMusicId);
+        if (item) {
+            if (!item.comments) item.comments = [];
+            item.comments.push({
+                user: currentUserData.username || 'You',
+                text: commentText,
+                date: new Date().toISOString(),
+                isLocal: true
+            });
+            saveSheetMusicLibrary(items);
+            // Refresh the viewer
+            const updatedItem = items.find(i => i.id === currentSheetMusicId);
+            renderSheetMusicViewer(updatedItem);
+            document.getElementById("CommentText").value = "";
+            alert("Comment saved locally!");
         }
+        return;
+    }
+    
+    try {
         const result = await addComment(currentSheetMusicId, currentUserData.id, commentText);
         if (result?.error) {
             throw new Error(result.error);
         }
+        // Refresh the sheet data
         const item = await fetchSheetWithDetails(currentSheetMusicId);
         if (item) {
             renderSheetMusicViewer(item);
         }
+        document.getElementById("CommentText").value = "";
+        alert("Comment added successfully!");
     } catch (error) {
         console.error('Comment failed:', error);
         alert(`Could not submit comment: ${error.message}`);
@@ -2274,24 +2466,59 @@ async function submitRating() {
         alert("Log in to rate.");
         return;
     }
+    
     const ratingSelect = document.getElementById("RatingValue");
     const ratingValue = ratingSelect ? parseInt(ratingSelect.value, 10) : 0;
     if (!ratingValue || ratingValue < 1 || ratingValue > 5) {
         alert("Select a valid rating.");
         return;
     }
-    try {
-        if (currentSheetMusicItem?.isLocalFallback) {
-            throw new Error('Ratings are not available for local fallback items.');
+    
+    // Check if it's a local fallback item
+    if (currentSheetMusicItem?.isLocalFallback) {
+        // Save rating locally
+        const items = getSheetMusicLibrary();
+        const item = items.find(i => i.id === currentSheetMusicId);
+        if (item) {
+            if (!item.ratings) item.ratings = [];
+            // Check if user already rated
+            const existingRating = item.ratings.find(r => r.user === currentUserData.username);
+            if (existingRating) {
+                existingRating.value = ratingValue;
+                existingRating.date = new Date().toISOString();
+            } else {
+                item.ratings.push({
+                    user: currentUserData.username || 'You',
+                    value: ratingValue,
+                    date: new Date().toISOString(),
+                    isLocal: true
+                });
+            }
+            // Update average
+            const sum = item.ratings.reduce((acc, r) => acc + r.value, 0);
+            item.average_rating = sum / item.ratings.length;
+            item.rating_count = item.ratings.length;
+            
+            saveSheetMusicLibrary(items);
+            // Refresh the viewer
+            const updatedItem = items.find(i => i.id === currentSheetMusicId);
+            renderSheetMusicViewer(updatedItem);
+            alert("Rating saved locally!");
         }
+        return;
+    }
+    
+    try {
         const result = await addRating(currentSheetMusicId, currentUserData.id, ratingValue);
         if (result?.error) {
             throw new Error(result.error);
         }
+        // Refresh the sheet data
         const item = await fetchSheetWithDetails(currentSheetMusicId);
         if (item) {
             renderSheetMusicViewer(item);
         }
+        alert("Rating submitted successfully!");
     } catch (error) {
         console.error('Rating failed:', error);
         alert(`Could not submit rating: ${error.message}`);

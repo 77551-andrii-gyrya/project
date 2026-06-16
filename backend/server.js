@@ -346,6 +346,244 @@ const server = app.listen(PORT, () => {
     console.log(`✅ API health check: http://localhost:${PORT}/api/health`);
 });
 
+// ===== COMMENTS ENDPOINTS =====
+app.get('/api/sheets/:sheetId/comments', async (req, res) => {
+    try {
+        const { sheetId } = req.params;
+        console.log('Fetching comments for sheet:', sheetId);
+        
+        // Check if it's a storage-only item
+        if (typeof sheetId === 'string' && sheetId.startsWith('storage-')) {
+            return res.json([]);
+        }
+        
+        const { data, error } = await supabase
+            .from('comments')
+            .select(`
+                id,
+                content,
+                created_at,
+                user_id,
+                user_stats:user_id (
+                    username,
+                    email
+                )
+            `)
+            .eq('sheet_id', sheetId)
+            .order('created_at', { ascending: false });
+
+        if (error) {
+            console.error('Error fetching comments:', error);
+            return res.status(400).json({ error: error.message });
+        }
+        
+        // Format the response
+        const formattedComments = data.map(comment => ({
+            id: comment.id,
+            content: comment.content,
+            created_at: comment.created_at,
+            user_id: comment.user_id,
+            username: comment.user_stats?.username || 'Unknown User',
+            email: comment.user_stats?.email || ''
+        }));
+        
+        console.log('Comments found:', formattedComments.length);
+        res.json(formattedComments);
+    } catch (error) {
+        console.error('Server error:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+app.post('/api/sheets/:sheetId/comments', async (req, res) => {
+    try {
+        const { sheetId } = req.params;
+        const { user_id, content } = req.body;
+        
+        console.log('Adding comment to sheet:', sheetId, 'by user:', user_id);
+        
+        if (!user_id || !content) {
+            return res.status(400).json({ error: 'user_id and content are required' });
+        }
+        
+        if (typeof sheetId === 'string' && sheetId.startsWith('storage-')) {
+            return res.status(400).json({ error: 'Cannot comment on storage-only items' });
+        }
+
+        const { data, error } = await supabaseAdmin
+            .from('comments')
+            .insert([{
+                sheet_id: sheetId,
+                user_id: user_id,
+                content: content,
+                created_at: new Date()
+            }])
+            .select();
+
+        if (error) {
+            console.error('Error adding comment:', error);
+            return res.status(400).json({ error: error.message });
+        }
+        
+        console.log('Comment added:', data);
+        res.json(data[0]);
+    } catch (error) {
+        console.error('Server error:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+app.delete('/api/comments/:commentId', async (req, res) => {
+    try {
+        const { commentId } = req.params;
+        console.log('Deleting comment:', commentId);
+        
+        const { data, error } = await supabaseAdmin
+            .from('comments')
+            .delete()
+            .eq('id', commentId)
+            .select();
+
+        if (error) {
+            console.error('Error deleting comment:', error);
+            return res.status(400).json({ error: error.message });
+        }
+        
+        console.log('Comment deleted:', data);
+        res.json({ success: true, data: data });
+    } catch (error) {
+        console.error('Server error:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+// ===== RATINGS ENDPOINTS =====
+app.get('/api/sheets/:sheetId/ratings', async (req, res) => {
+    try {
+        const { sheetId } = req.params;
+        console.log('Fetching ratings for sheet:', sheetId);
+        
+        if (typeof sheetId === 'string' && sheetId.startsWith('storage-')) {
+            return res.json([]);
+        }
+        
+        const { data, error } = await supabase
+            .from('ratings')
+            .select(`
+                id,
+                rating_value,
+                created_at,
+                user_id,
+                user_stats:user_id (
+                    username,
+                    email
+                )
+            `)
+            .eq('sheet_id', sheetId);
+
+        if (error) {
+            console.error('Error fetching ratings:', error);
+            return res.status(400).json({ error: error.message });
+        }
+        
+        // Calculate average rating
+        let averageRating = 0;
+        let totalRatings = data.length;
+        
+        if (totalRatings > 0) {
+            const sum = data.reduce((acc, r) => acc + r.rating_value, 0);
+            averageRating = sum / totalRatings;
+        }
+        
+        const formattedRatings = data.map(rating => ({
+            id: rating.id,
+            rating_value: rating.rating_value,
+            created_at: rating.created_at,
+            user_id: rating.user_id,
+            username: rating.user_stats?.username || 'Unknown User'
+        }));
+        
+        console.log('Ratings found:', formattedRatings.length);
+        res.json({
+            ratings: formattedRatings,
+            average_rating: averageRating,
+            rating_count: totalRatings
+        });
+    } catch (error) {
+        console.error('Server error:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+app.post('/api/sheets/:sheetId/ratings', async (req, res) => {
+    try {
+        const { sheetId } = req.params;
+        const { user_id, rating_value } = req.body;
+        
+        console.log('Adding rating to sheet:', sheetId, 'by user:', user_id, 'value:', rating_value);
+        
+        if (!user_id || !rating_value) {
+            return res.status(400).json({ error: 'user_id and rating_value are required' });
+        }
+        
+        if (rating_value < 1 || rating_value > 5) {
+            return res.status(400).json({ error: 'rating_value must be between 1 and 5' });
+        }
+        
+        if (typeof sheetId === 'string' && sheetId.startsWith('storage-')) {
+            return res.status(400).json({ error: 'Cannot rate storage-only items' });
+        }
+
+        // Use upsert to handle updating existing ratings
+        const { data, error } = await supabaseAdmin
+            .from('ratings')
+            .upsert({
+                sheet_id: sheetId,
+                user_id: user_id,
+                rating_value: rating_value,
+                created_at: new Date()
+            }, { 
+                onConflict: 'sheet_id, user_id' 
+            })
+            .select();
+
+        if (error) {
+            console.error('Error adding rating:', error);
+            return res.status(400).json({ error: error.message });
+        }
+        
+        console.log('Rating added:', data);
+        res.json(data[0]);
+    } catch (error) {
+        console.error('Server error:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+app.delete('/api/ratings/:ratingId', async (req, res) => {
+    try {
+        const { ratingId } = req.params;
+        console.log('Deleting rating:', ratingId);
+        
+        const { data, error } = await supabaseAdmin
+            .from('ratings')
+            .delete()
+            .eq('id', ratingId)
+            .select();
+
+        if (error) {
+            console.error('Error deleting rating:', error);
+            return res.status(400).json({ error: error.message });
+        }
+        
+        console.log('Rating deleted:', data);
+        res.json({ success: true, data: data });
+    } catch (error) {
+        console.error('Server error:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
 server.on('error', (error) => {
     if (error.code === 'EADDRINUSE') {
         console.error(`❌ Port ${PORT} is already in use.`);
