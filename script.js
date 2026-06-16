@@ -44,9 +44,11 @@ async function signUp(email, password) {
             }
         });
         
+        console.log('SignUp response:', { data, error });
+        
         // If user was created, also create user_stats entry
         if (data?.user && !error) {
-            console.log('Creating user_stats for:', data.user.id);
+            console.log('Creating user_stats for user:', data.user.id);
             
             // Get username from email
             const username = data.user.email.split('@')[0];
@@ -56,11 +58,15 @@ async function signUp(email, password) {
                 .from('user_stats')
                 .select('*', { count: 'exact', head: true });
             
-            const isFirstUser = !countError && count === 0;
+            console.log('User count:', count, countError);
             
+            const isFirstUser = !countError && count === 0;
+            console.log('Is first user:', isFirstUser);
+            
+            // Insert user_stats
             const { error: statsError } = await supabaseClient
                 .from('user_stats')
-                .upsert([{
+                .upsert({
                     user_id: data.user.id,
                     email: data.user.email,
                     username: username,
@@ -69,12 +75,31 @@ async function signUp(email, password) {
                     total_ratings: 0,
                     total_comments: 0,
                     updated_at: new Date().toISOString()
-                }], { onConflict: 'user_id' });
+                }, { onConflict: 'user_id' });
             
             if (statsError) {
-                console.warn('Could not create user_stats:', statsError);
+                console.error('Could not create user_stats:', statsError);
+                // Try direct insert
+                const { error: insertError } = await supabaseClient
+                    .from('user_stats')
+                    .insert([{
+                        user_id: data.user.id,
+                        email: data.user.email,
+                        username: username,
+                        isDev: isFirstUser,
+                        total_sheets: 0,
+                        total_ratings: 0,
+                        total_comments: 0,
+                        updated_at: new Date().toISOString()
+                    }]);
+                
+                if (insertError) {
+                    console.error('Insert also failed:', insertError);
+                } else {
+                    console.log('User stats inserted successfully');
+                }
             } else {
-                console.log('User stats created successfully');
+                console.log('User stats upserted successfully');
             }
         }
         
@@ -94,6 +119,8 @@ async function signIn(email, password) {
         password,
     });
     
+    console.log('SignIn response:', { data, error });
+    
     // If login successful, ensure user_stats exists
     if (data?.user && !error) {
         try {
@@ -104,9 +131,12 @@ async function signIn(email, password) {
                 .eq('user_id', data.user.id)
                 .maybeSingle();
             
+            console.log('User stats on login:', statsData, statsError);
+            
             if (!statsData && !statsError) {
                 // Create user_stats if it doesn't exist
                 const username = data.user.email.split('@')[0];
+                console.log('Creating user_stats for user on login...');
                 const { error: insertError } = await supabaseClient
                     .from('user_stats')
                     .insert([{
@@ -121,7 +151,9 @@ async function signIn(email, password) {
                     }]);
                 
                 if (insertError) {
-                    console.warn('Could not create user_stats on login:', insertError);
+                    console.error('Could not create user_stats on login:', insertError);
+                } else {
+                    console.log('User_stats created on login');
                 }
             }
         } catch (error) {
@@ -667,6 +699,41 @@ async function submitLog() {
     if (!username || !email || !password) {
         alert("Please enter username, email and password.");
         return;
+    }
+    if (data?.user && !error) {
+        // Get user_stats from Supabase
+        try {
+            const { data: statsData } = await supabaseClient
+                .from('user_stats')
+                .select('isDev')
+                .eq('user_id', data.user.id)
+                .maybeSingle();
+            
+            if (statsData) {
+                savedUser.isDev = statsData.isDev || false;
+            } else {
+                // Create user_stats if missing
+                const { error: insertError } = await supabaseClient
+                    .from('user_stats')
+                    .insert([{
+                        user_id: data.user.id,
+                        email: data.user.email,
+                        username: username,
+                        isDev: false,
+                        total_sheets: 0,
+                        total_ratings: 0,
+                        total_comments: 0,
+                        updated_at: new Date().toISOString()
+                    }]);
+                
+                if (!insertError) {
+                    savedUser.isDev = false;
+                }
+            }
+            saveUserCredentials(savedUser);
+        } catch (statsError) {
+            console.warn('Error with user_stats:', statsError);
+        }
     }
 
     try {
@@ -1638,6 +1705,48 @@ async function addSheetMusic() {
     }
 
     try {
+        // Log the current user data
+        console.log('Current user data:', currentUserData);
+        console.log('User ID:', currentUserData?.id);
+        console.log('Username:', currentUserData?.username);
+        
+        // Check if user_stats exists for this user
+        try {
+            const { data: statsData, error: statsError } = await supabaseClient
+                .from('user_stats')
+                .select('*')
+                .eq('user_id', currentUserData.id)
+                .maybeSingle();
+            
+            console.log('User stats check:', statsData, statsError);
+            
+            if (!statsData && !statsError) {
+                // Create user_stats if it doesn't exist
+                console.log('Creating user_stats for user...');
+                const { error: insertError } = await supabaseClient
+                    .from('user_stats')
+                    .insert([{
+                        user_id: currentUserData.id,
+                        email: currentUserData.email,
+                        username: currentUserData.username,
+                        isDev: currentUserData.isDev || false,
+                        total_sheets: 0,
+                        total_ratings: 0,
+                        total_comments: 0,
+                        updated_at: new Date().toISOString()
+                    }]);
+                
+                if (insertError) {
+                    console.error('Failed to create user_stats:', insertError);
+                    throw new Error('Could not create user profile. Please log out and log in again.');
+                }
+                console.log('User_stats created successfully');
+            }
+        } catch (statsError) {
+            console.error('Error checking/creating user_stats:', statsError);
+            throw new Error('User profile not found. Please log out and log in again.');
+        }
+
         if (status) status.innerText = "Uploading PDF to storage...";
         
         const fileUrl = await uploadPdfToStorage(file);
