@@ -3222,7 +3222,14 @@ async function restoreSupabaseSession() {
 }
 
 async function SiteLoaded() {
-    console.log('Site loading started...');
+    console.log('Site loading...');
+    
+    // Check if we need to reload
+    if (localStorage.getItem('version') !== 'v2') {
+        localStorage.setItem('version', 'v2');
+        location.reload(true);
+        return;
+    }
     initSupabaseClient();
     ensureDeveloperAccount();
     
