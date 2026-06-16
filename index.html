@@ -81,6 +81,7 @@
         </section>
         <section id="CatalogList"></section>
         <section id="CatalogUserProfile" class="hidden-panel"></section>
+    </div>
     <section id="SheetMusicViewer">
     <button type="button" onclick="closeSheetMusicViewer()">Back to Catalog</button>
     <h2 id="ViewerTitle"></h2>
@@ -129,12 +130,7 @@
             <p id="RatingStatus" style="margin-top:10px;font-size:0.9rem;color:#28a745;"></p>
         </div>
         
-        <!-- Local Note -->
-        <div id="RatingNote" style="margin-top:10px;padding:10px 15px;background:#fff3cd;border-radius:8px;border:1px solid #ffc107;display:none;">
-            <span style="color:#856404;">ℹ️ This is a local copy. Ratings are saved locally.</span>
-        </div>
-        
-        <!-- Login Prompt -->
+        <!-- Login Prompt for Rating -->
         <div id="RatingLoginPrompt" style="margin-top:15px;padding:15px;background:#e9ecef;border-radius:8px;text-align:center;display:none;">
             <p style="margin:0;color:#666;">Please <a href="#" onclick="Login(); return false;">login</a> to rate this sheet music.</p>
         </div>
@@ -162,12 +158,7 @@
             <p id="CommentStatus" style="margin-top:10px;font-size:0.9rem;color:#28a745;"></p>
         </div>
         
-        <!-- Local Note -->
-        <div id="CommentNote" style="margin-top:10px;padding:10px 15px;background:#fff3cd;border-radius:8px;border:1px solid #ffc107;display:none;">
-            <span style="color:#856404;">ℹ️ This is a local copy. Comments are saved locally.</span>
-        </div>
-        
-        <!-- Login Prompt -->
+        <!-- Login Prompt for Comments -->
         <div id="CommentLoginPrompt" style="margin-top:15px;padding:15px;background:#e9ecef;border-radius:8px;text-align:center;display:none;">
             <p style="margin:0;color:#666;">Please <a href="#" onclick="Login(); return false;">login</a> to comment on this sheet music.</p>
         </div>

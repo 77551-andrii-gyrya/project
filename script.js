@@ -2749,6 +2749,38 @@ function renderSheetMusicViewer(item) {
         descContainer.innerHTML = descriptionHtml;
     }
     
+    // Show/Hide rating form based on login status
+    const ratingForm = document.getElementById('RatingForm');
+    const ratingLoginPrompt = document.getElementById('RatingLoginPrompt');
+    const commentForm = document.getElementById('CommentForm');
+    const commentLoginPrompt = document.getElementById('CommentLoginPrompt');
+    const ratingNote = document.getElementById('RatingNote');
+    const commentNote = document.getElementById('CommentNote');
+    
+    // Check if user is logged in
+    if (isUserLoggedIn) {
+        if (ratingForm) ratingForm.style.display = 'block';
+        if (ratingLoginPrompt) ratingLoginPrompt.style.display = 'none';
+        if (commentForm) commentForm.style.display = 'block';
+        if (commentLoginPrompt) commentLoginPrompt.style.display = 'none';
+    } else {
+        if (ratingForm) ratingForm.style.display = 'none';
+        if (ratingLoginPrompt) ratingLoginPrompt.style.display = 'block';
+        if (commentForm) commentForm.style.display = 'none';
+        if (commentLoginPrompt) commentLoginPrompt.style.display = 'block';
+    }
+    
+    // Check if local fallback
+    if (item.isLocalFallback || item.isStorageOnly) {
+        if (ratingNote) ratingNote.style.display = 'block';
+        if (commentNote) commentNote.style.display = 'block';
+        if (ratingForm) ratingForm.style.display = 'none';
+        if (commentForm) commentForm.style.display = 'none';
+    } else {
+        if (ratingNote) ratingNote.style.display = 'none';
+        if (commentNote) commentNote.style.display = 'none';
+    }
+    
     // ===== UPDATE RATING UI =====
     updateRatingUI(item);
     
