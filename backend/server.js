@@ -11,23 +11,31 @@ const envPath = path.resolve(__dirname, '.env');
 dotenv.config({ path: envPath });
 
 const app = express();
-
-// ===== PORT CONFIGURATION =====
 const PORT = process.env.PORT || 3000;
 
-// ===== SUPABASE CONFIGURATION =====
+// Initialize Supabase
 const supabaseUrl = process.env.SUPABASE_URL;
 const supabaseKey = process.env.SUPABASE_ANON_KEY;
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_KEY;
-const storageBucket = process.env.SUPABASE_STORAGE_BUCKET || 'sheet-music';
 
-// Initialize Supabase clients
+if (!supabaseUrl || !supabaseKey || !supabaseServiceKey) {
+    console.warn('Missing Supabase environment variables:');
+    console.warn('SUPABASE_URL:', !!supabaseUrl);
+    console.warn('SUPABASE_ANON_KEY:', !!supabaseKey);
+    console.warn('SUPABASE_SERVICE_KEY:', !!supabaseServiceKey);
+}
+
 const supabase = createClient(supabaseUrl, supabaseKey);
 const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey || supabaseKey);
 
-// ===== MIDDLEWARE =====
+// Middleware
 app.use(cors());
 app.use(express.json({ limit: '15mb' }));
+
+// Health check
+app.get('/health', (req, res) => {
+    res.json({ status: 'OK', message: 'Backend is running' });
+});
 
 // ===== HELPER FUNCTIONS =====
 function parseSheetContent(content) {
@@ -74,12 +82,9 @@ async function getSignedUrl(fileUrl) {
     return data.signedUrl;
 }
 
-// ===== HEALTH CHECK =====
-app.get('/health', (req, res) => {
-    res.json({ status: 'OK', message: 'Backend is running' });
-});
 
 // ===== REGISTRATION ENDPOINT (bypasses rate limits using service role) =====
+// ===== AUTH ENDPOINTS =====
 app.post('/api/auth/register', async (req, res) => {
     try {
         const { email, password, username } = req.body;
@@ -90,11 +95,22 @@ app.post('/api/auth/register', async (req, res) => {
             return res.status(400).json({ error: 'Email, password, and username are required' });
         }
         
+        // Check if user already exists
+        try {
+            const { data: existingUser } = await supabaseAdmin.auth.admin.listUsers();
+            const userExists = existingUser?.users?.some(u => u.email === email);
+            if (userExists) {
+                return res.status(400).json({ error: 'ALREADY_REGISTERED', message: 'Email already registered' });
+            }
+        } catch (checkError) {
+            console.warn('Could not check existing users:', checkError);
+        }
+        
         // Use admin client to create user (bypasses rate limits)
         const { data: userData, error: userError } = await supabaseAdmin.auth.admin.createUser({
             email: email,
             password: password,
-            email_confirm: true, // Auto-confirm email for testing
+            email_confirm: true,
             user_metadata: {
                 username: username
             }
@@ -103,7 +119,6 @@ app.post('/api/auth/register', async (req, res) => {
         if (userError) {
             console.error('Admin create user error:', userError);
             
-            // Check if user already exists
             if (userError.message && userError.message.includes('already registered')) {
                 return res.status(400).json({ error: 'ALREADY_REGISTERED', message: 'Email already registered' });
             }
@@ -143,25 +158,24 @@ app.post('/api/auth/register', async (req, res) => {
             console.warn('Stats creation error:', statsError);
         }
         
-        // Sign in the user to get a session
-        const { data: signInData, error: signInError } = await supabaseAdmin.auth.signInWithPassword({
-            email: email,
-            password: password
-        });
-        
-        if (signInError) {
-            console.warn('Auto-login failed:', signInError);
-            // Return user data without session
-            return res.json({ 
-                user: user,
-                session: null,
-                message: 'User created. Please login.'
+        // Try to sign in the user to get a session
+        let session = null;
+        try {
+            const { data: signInData, error: signInError } = await supabaseAdmin.auth.signInWithPassword({
+                email: email,
+                password: password
             });
+            
+            if (!signInError) {
+                session = signInData.session;
+            }
+        } catch (signInError) {
+            console.warn('Auto-login failed:', signInError);
         }
         
         res.json({ 
             user: user,
-            session: signInData.session,
+            session: session,
             message: 'Registration successful!'
         });
         
