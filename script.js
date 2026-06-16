@@ -276,18 +276,21 @@ async function uploadSheet(userId, title, content, fileUrl) {
                 console.error('Error response text:', errorText);
             }
             
-            // Check if it's a foreign key error
             if (errorText.includes('foreign key constraint')) {
-                throw new Error('User profile not found. Please log out and log in again, or contact support.');
+                throw new Error('User profile not found. Please log out and log in again.');
             }
             
             throw new Error(`API error: ${response.status} - ${errorText}`);
         }
         
         const data = await response.json();
+        console.log('Upload success, data:', data);
+        
         if (data?.error) {
             throw new Error(data.error);
         }
+        
+        // Make sure we return the full data including the ID
         return data;
     } catch (error) {
         console.error('Upload error:', error);
@@ -296,6 +299,18 @@ async function uploadSheet(userId, title, content, fileUrl) {
 }
 
 async function getSheetDetails(sheetId) {
+    console.log('Getting sheet details for ID:', sheetId, 'Type:', typeof sheetId);
+    
+    // If it's a local ID (like '1', '2'), return demo data
+    if (typeof sheetId === 'string' && /^\d+$/.test(sheetId)) {
+        const demoSheets = getDemoSheets();
+        const demoSheet = demoSheets.find(s => s.id === sheetId);
+        if (demoSheet) {
+            console.log('Using demo sheet:', demoSheet.title);
+            return demoSheet;
+        }
+    }
+    
     const response = await fetch(`${API_BASE_URL}/sheets/${sheetId}`);
     if (!response.ok) {
         throw new Error(`API error: ${response.status}`);
@@ -1522,42 +1537,121 @@ async function fetchCatalogItems() {
 
 async function fetchSheetWithDetails(sheetId) {
     try {
+        console.log('Fetching sheet details for ID:', sheetId);
+        
         const sheet = await getSheetDetails(sheetId);
         if (!sheet) {
-            throw new Error('Sheet data empty');
+            console.warn('Sheet not found:', sheetId);
+            // Try to find in localStorage
+            const localItems = getSheetMusicLibrary();
+            const localItem = localItems.find(item => item.id === sheetId);
+            if (localItem) {
+                console.log('Found in localStorage:', localItem.title);
+                return { ...localItem, isLocalFallback: true };
+            }
+            return null;
         }
+        
         const item = normalizeSheetItem(sheet);
+        
+        // If it's a storage-only item, don't fetch comments/ratings
         if (item.isStorageOnly) {
             item.comments = [];
             item.ratings = [];
             return item;
         }
-        const comments = await getComments(sheetId);
-        const ratings = await getRatings(sheetId);
-        item.comments = Array.isArray(comments)
-            ? comments.map(comment => ({
-                user: comment.user_id || comment.user || 'Unknown',
-                text: comment.content || comment.text || '',
-                date: comment.created_at || comment.date || new Date().toISOString()
-            }))
-            : [];
-        item.ratings = Array.isArray(ratings)
-            ? ratings.map(rating => ({
-                user: rating.user_id || rating.user || 'Unknown',
-                value: rating.rating_value || rating.value || 0,
-                date: rating.created_at || rating.date || new Date().toISOString()
-            }))
-            : [];
+        
+        // Try to fetch comments and ratings
+        try {
+            const comments = await getComments(sheetId);
+            const ratings = await getRatings(sheetId);
+            
+            item.comments = Array.isArray(comments)
+                ? comments.map(comment => ({
+                    user: comment.user_id || comment.user || 'Unknown',
+                    text: comment.content || comment.text || '',
+                    date: comment.created_at || comment.date || new Date().toISOString()
+                }))
+                : [];
+                
+            item.ratings = Array.isArray(ratings)
+                ? ratings.map(rating => ({
+                    user: rating.user_id || rating.user || 'Unknown',
+                    value: rating.rating_value || rating.value || 0,
+                    date: rating.created_at || rating.date || new Date().toISOString()
+                }))
+                : [];
+        } catch (error) {
+            console.warn('Could not fetch comments/ratings:', error);
+            item.comments = [];
+            item.ratings = [];
+        }
+        
         return item;
     } catch (error) {
         console.warn('Backend sheet load failed:', error);
-        const fallbackItem = getSheetMusicLibrary().find(entry => entry.id === sheetId) || null;
+        
+        // Fallback to localStorage
+        const fallbackItem = getSheetMusicLibrary().find(entry => entry.id === sheetId);
         if (fallbackItem) {
-            fallbackItem.isLocalFallback = true;
+            console.log('Using localStorage fallback:', fallbackItem.title);
+            return { ...fallbackItem, isLocalFallback: true };
         }
-        return fallbackItem;
+        
+        // Fallback to demo sheets
+        const demoSheets = getDemoSheets();
+        const demoSheet = demoSheets.find(s => s.id === sheetId);
+        if (demoSheet) {
+            console.log('Using demo sheet:', demoSheet.title);
+            return { ...demoSheet, isLocalFallback: true };
+        }
+        
+        return null;
     }
 }
+
+// Add demo sheets function
+function getDemoSheets() {
+    return [
+        {
+            id: '1',
+            title: 'Für Elise',
+            composer: 'Ludwig van Beethoven',
+            subtitle: 'Bagatelle No. 25',
+            genre: 'Classical',
+            description: 'One of Beethoven\'s most popular compositions',
+            uploadedBy: 'Demo User',
+            uploadDate: new Date().toISOString(),
+            pdfData: '',
+            comments: [
+                { user: 'Demo User 1', text: 'Great piece!', date: new Date().toISOString() },
+                { user: 'Demo User 2', text: 'Love this!', date: new Date().toISOString() }
+            ],
+            ratings: [
+                { user: 'Demo User 1', value: 5, date: new Date().toISOString() },
+                { user: 'Demo User 2', value: 4, date: new Date().toISOString() }
+            ],
+            average_rating: 4.5,
+            rating_count: 2
+        },
+        {
+            id: '2',
+            title: 'Clair de Lune',
+            composer: 'Claude Debussy',
+            subtitle: 'Suite bergamasque, L. 75, No. 3',
+            genre: 'Classical',
+            description: 'One of Debussy\'s most famous piano pieces',
+            uploadedBy: 'Demo User',
+            uploadDate: new Date().toISOString(),
+            pdfData: '',
+            comments: [],
+            ratings: [],
+            average_rating: 0,
+            rating_count: 0
+        }
+    ];
+}
+
 
 function getSheetMusicLibrary() {
     const saved = localStorage.getItem("sheetMusicLibrary");
@@ -1618,10 +1712,16 @@ async function renderCatalog() {
     if (status) status.innerText = "";
 
     let items = await fetchCatalogItems();
+    
+    // If no items, add some demo items
     if (!Array.isArray(items) || items.length === 0) {
-        if (catalogList) catalogList.innerHTML = "<p>No sheet music uploaded yet. Add the first PDF above.</p>";
-        return;
+        console.log('No items found, adding demo items...');
+        const demoItems = getDemoSheets();
+        items = demoItems;
     }
+
+    // Log items to see what we have
+    console.log('Catalog items:', items.map(item => ({ id: item.id, title: item.title })));
 
     const filters = getCatalogFilters();
     if (filters.title || filters.composer || filters.genre) {
@@ -1634,7 +1734,7 @@ async function renderCatalog() {
         });
     }
 
-    if (items.length === 0) {
+    if (!items || items.length === 0) {
         if (catalogList) catalogList.innerHTML = "<p>No sheet music matches the selected filters.</p>";
         return;
     }
@@ -1653,9 +1753,12 @@ async function renderCatalog() {
     table.appendChild(header);
 
     items.forEach(item => {
+        console.log('Rendering item:', item.id, item.title);
+        
         const row = document.createElement("tr");
         row.style.border = "1px solid #ddd";
         row.style.padding = "8px";
+        
         const rating = item.ratings?.length > 0
             ? (item.ratings.reduce((sum, r) => sum + r.value, 0) / item.ratings.length).toFixed(1)
             : item.average_rating ? parseFloat(item.average_rating).toFixed(1) : "--";
@@ -1677,8 +1780,8 @@ async function renderCatalog() {
                 const uploader = document.createElement("button");
                 uploader.type = "button";
                 uploader.className = "uploader-link";
-                uploader.innerText = item.uploadedBy;
-                uploader.onclick = () => showOtherUserProfile(encodeURIComponent(item.uploadedBy));
+                uploader.innerText = item.uploadedBy || 'Unknown';
+                uploader.onclick = () => showOtherUserProfile(encodeURIComponent(item.uploadedBy || 'Unknown'));
                 td.appendChild(uploader);
             } else {
                 td.innerText = value;
@@ -1689,10 +1792,14 @@ async function renderCatalog() {
         const actionsTd = document.createElement("td");
         actionsTd.style.border = "1px solid #ddd";
         actionsTd.style.padding = "8px";
+        
         const viewButton = document.createElement("button");
         viewButton.type = "button";
         viewButton.innerText = "Open";
-        viewButton.onclick = () => showSheetMusicViewer(item.id);
+        viewButton.onclick = () => {
+            console.log('Opening sheet with ID:', item.id);
+            showSheetMusicViewer(item.id);
+        };
         actionsTd.appendChild(viewButton);
 
         if (isItemOwner(item)) {
@@ -1768,7 +1875,6 @@ async function addSheetMusic() {
             description: description
         };
         
-        // Use the UUID from Supabase
         const userId = currentUserData?.id;
         if (!userId) {
             throw new Error('User ID not found. Please log in again.');
@@ -1779,12 +1885,17 @@ async function addSheetMusic() {
         const response = await uploadSheet(userId, title, metadata, fileUrl);
         console.log('Upload response:', response);
         
+        // Log the response to see what's returned
+        console.log('Response ID:', response?.id);
+        console.log('Response type:', typeof response?.id);
+        
         if (response?.error) {
             throw new Error(response.error);
         }
         
         if (status) status.innerText = "Sheet music uploaded successfully!";
         
+        // Clear form
         if (fileInput) fileInput.value = "";
         document.getElementById("sheetTitle").value = "";
         document.getElementById("sheetComposer").value = "";
@@ -1792,11 +1903,21 @@ async function addSheetMusic() {
         document.getElementById("sheetGenre").value = "";
         document.getElementById("sheetDescription").value = "";
         
-        renderCatalog();
+        // Refresh the catalog
+        await renderCatalog();
+        
+        // Show the uploaded sheet in the viewer
+        if (response?.id) {
+            console.log('Opening uploaded sheet with ID:', response.id);
+            await showSheetMusicViewer(response.id);
+        }
+        
     } catch (error) {
         console.error('Upload failed:', error);
         if (status) status.innerText = `Upload failed: ${error.message}`;
     }
+
+    
 }
 
 function toggleUploadSection() {
@@ -1819,13 +1940,17 @@ function toggleUploadSection() {
 
 // ===== SHEET MUSIC VIEWER FUNCTIONS =====
 async function showSheetMusicViewer(id) {
+    console.log('Showing sheet viewer for ID:', id);
+    
     let item = await fetchSheetWithDetails(id);
     if (!item) {
-        alert("Sheet music not found.");
+        alert("Sheet music not found. It may have been deleted or moved.");
         return;
     }
+    
     currentSheetMusicId = id;
     currentSheetMusicItem = item;
+    
     document.getElementById("HomeContent").style.display = "none";
     document.getElementById("CatalogContent").style.display = "block";
     const catalogList = document.getElementById("CatalogList");
@@ -1837,6 +1962,7 @@ async function showSheetMusicViewer(id) {
     document.getElementById("NotificationsContent").style.display = "none";
     document.getElementById("DeveloperContent").style.display = "none";
     document.getElementById("LoginRegContent").style.display = "none";
+    
     renderSheetMusicViewer(item);
 }
 
