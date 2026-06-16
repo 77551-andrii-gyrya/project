@@ -264,23 +264,25 @@ async function uploadSheet(userId, title, content, fileUrl) {
         });
         
         console.log('Response status:', response.status);
+        console.log('Response headers:', response.headers);
+        
+        // Check if response is JSON
+        const contentType = response.headers.get('content-type');
+        if (!contentType || !contentType.includes('application/json')) {
+            const text = await response.text();
+            console.error('Non-JSON response:', text.substring(0, 200));
+            throw new Error('Server returned non-JSON response. Make sure the backend is running.');
+        }
         
         if (!response.ok) {
-            let errorText = '';
-            try {
-                const errorData = await response.json();
-                errorText = JSON.stringify(errorData);
-                console.error('Error response:', errorData);
-            } catch (e) {
-                errorText = await response.text();
-                console.error('Error response text:', errorText);
-            }
+            const errorData = await response.json();
+            console.error('Error response:', errorData);
             
-            if (errorText.includes('foreign key constraint')) {
+            if (errorData.error && errorData.error.includes('foreign key constraint')) {
                 throw new Error('User profile not found. Please log out and log in again.');
             }
             
-            throw new Error(`API error: ${response.status} - ${errorText}`);
+            throw new Error(errorData.error || `API error: ${response.status}`);
         }
         
         const data = await response.json();
@@ -290,7 +292,6 @@ async function uploadSheet(userId, title, content, fileUrl) {
             throw new Error(data.error);
         }
         
-        // Return the full data including the ID
         return data;
     } catch (error) {
         console.error('Upload error:', error);
@@ -1871,23 +1872,33 @@ async function addSheetMusic() {
         
         // Try to upload to backend
         let response = null;
+        let uploadSuccess = false;
+        
         try {
             response = await uploadSheet(userId, title, metadata, fileUrl);
             console.log('Upload response:', response);
+            
+            // Check if we got a valid response with an ID
+            if (response && response.id) {
+                uploadSuccess = true;
+                console.log('Upload successful! ID:', response.id);
+            } else {
+                console.warn('Upload response missing ID:', response);
+            }
         } catch (uploadError) {
             console.warn('Backend upload failed:', uploadError);
-            // Continue with local storage
         }
         
-        // Always save to localStorage as backup
+        // Create the sheet item
         const newItem = {
-            id: response?.id || Date.now().toString(), // Use UUID if available, otherwise timestamp
+            id: response?.id || Date.now().toString(),
             title: title,
             composer: composer,
             subtitle: subtitle,
             genre: genre,
             description: description,
             uploadedBy: currentUserData?.username || 'Unknown',
+            ownerId: userId,
             uploadDate: new Date().toISOString(),
             pdfData: fileUrl || '',
             file_url: fileUrl || '',
@@ -1895,16 +1906,23 @@ async function addSheetMusic() {
             ratings: [],
             average_rating: 0,
             rating_count: 0,
-            isLocalFallback: !response?.id // Mark as local if no backend ID
+            isLocalFallback: !uploadSuccess, // Only mark as fallback if upload failed
+            isStorageOnly: false
         };
+        
+        console.log('Saving item:', newItem);
         
         // Save to localStorage
         const items = getSheetMusicLibrary();
-        // Remove any existing item with same ID
         const filteredItems = items.filter(item => item.id !== newItem.id);
         filteredItems.push(newItem);
         saveSheetMusicLibrary(filteredItems);
-        console.log('Saved to localStorage:', newItem);
+        console.log('Saved to localStorage');
+        
+        // Also save to backend if we have a response with ID
+        if (uploadSuccess && response) {
+            console.log('Item saved to backend successfully');
+        }
         
         if (status) status.innerText = "Sheet music uploaded successfully!";
         
@@ -1998,6 +2016,8 @@ function closeSheetMusicViewer() {
 }
 
 function renderSheetMusicViewer(item) {
+    console.log('Rendering sheet viewer for item:', item);
+    
     const titleEl = document.getElementById("ViewerTitle");
     if (titleEl) titleEl.innerText = item.title;
     
@@ -2009,7 +2029,12 @@ function renderSheetMusicViewer(item) {
     }
     
     const pdfEl = document.getElementById("ViewerPdf");
-    if (pdfEl) pdfEl.src = item.pdfData;
+    if (pdfEl) {
+        // Use the file_url or pdfData
+        const pdfSrc = item.file_url || item.pdfData || '';
+        console.log('PDF source:', pdfSrc);
+        pdfEl.src = pdfSrc;
+    }
     
     const descriptionHtml = item.description ? `<p><strong>Description:</strong> ${escapeHtml(item.description)}</p>` : "";
     const descContainer = document.getElementById("ViewerDescription");
@@ -2021,9 +2046,12 @@ function renderSheetMusicViewer(item) {
     const commentsHtml = document.createElement("div");
     commentsHtml.innerHTML = `<h3>Comments</h3>`;
     const commentsList = document.createElement("div");
-    if (item.comments.length === 0) {
-        commentsList.innerText = "No comments yet.";
-    } else {
+    
+    // Check if this is a real database item or a local fallback
+    const isRealItem = !item.isLocalFallback && !item.isStorageOnly;
+    console.log('Is real item:', isRealItem);
+    
+    if (item.comments && item.comments.length > 0) {
         item.comments.slice().reverse().forEach(comment => {
             const div = document.createElement("div");
             div.style.borderBottom = "1px solid #ccc";
@@ -2031,38 +2059,59 @@ function renderSheetMusicViewer(item) {
             div.innerText = `${comment.user} (${new Date(comment.date).toLocaleString()}): ${comment.text}`;
             commentsList.appendChild(div);
         });
+        commentsHtml.appendChild(commentsList);
+    } else {
+        commentsList.innerText = "No comments yet.";
+        commentsHtml.appendChild(commentsList);
     }
-    commentsHtml.appendChild(commentsList);
+    
+    // Show message for local fallback items
     if (item.isLocalFallback || item.isStorageOnly) {
         const note = document.createElement("p");
         note.style.color = "#a00";
-        note.innerText = "This entry is local sample data only. Comments and ratings are not available for local fallback items.";
+        note.style.marginTop = "10px";
+        note.style.padding = "10px";
+        note.style.backgroundColor = "#fff3cd";
+        note.style.borderRadius = "8px";
+        note.style.border = "1px solid #ffc107";
+        
+        if (item.isLocalFallback) {
+            note.innerText = "⚠️ This is a local copy. Comments and ratings are saved locally and may not be visible to other users.";
+        } else {
+            note.innerText = "⚠️ This entry is from storage only. Comments and ratings are not available.";
+        }
         commentsHtml.appendChild(note);
     } else if (isUserLoggedIn) {
         const commentBox = document.createElement("div");
+        commentBox.style.marginTop = "10px";
         commentBox.innerHTML = `<textarea id="CommentText" rows="3" placeholder="Write your comment..."></textarea><br><button type="button" onclick="submitComment()">Add Comment</button>`;
         commentsHtml.appendChild(commentBox);
     }
+    
     if (commentsSection) {
         commentsSection.innerHTML = "";
         commentsSection.appendChild(commentsHtml);
     }
 
     const ratingSection = document.getElementById("ViewerRating");
-    const averageRating = item.ratings.length > 0
+    const averageRating = item.ratings && item.ratings.length > 0
         ? (item.ratings.reduce((sum, r) => sum + r.value, 0) / item.ratings.length).toFixed(1)
         : item.average_rating ? parseFloat(item.average_rating).toFixed(1) : "Not rated yet";
+    
     let ratingHtml = `<h3>Rating</h3><p>Average: ${averageRating}</p>`;
+    
+    // Show message for local fallback items
     if (item.isLocalFallback || item.isStorageOnly) {
-        ratingHtml += `<p style="color:#a00">This entry is local sample data only. Ratings are not available for local fallback items.</p>`;
+        ratingHtml += `<p style="color:#a00;padding:10px;background-color:#fff3cd;border-radius:8px;border:1px solid #ffc107;">⚠️ Ratings are saved locally and may not be visible to other users.</p>`;
     } else if (isUserLoggedIn) {
         ratingHtml += `<label for="RatingValue">Your rating:</label> <select id="RatingValue"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option></select> <button type="button" onclick="submitRating()">Rate</button>`;
     }
+    
     if (ratingSection) ratingSection.innerHTML = ratingHtml;
 
     const editSection = document.getElementById("ViewerEdit");
     const editButton = document.getElementById("ViewerEditToggle");
-    if (isItemOwner(item)) {
+    if (isItemOwner(item) && !item.isLocalFallback) {
         if (editButton) editButton.style.display = "inline-block";
         if (editSection) {
             editSection.innerHTML = `
@@ -2096,6 +2145,16 @@ function renderSheetMusicViewer(item) {
     } else {
         if (editButton) editButton.style.display = "none";
         if (editSection) editSection.innerHTML = "";
+        if (item.isLocalFallback) {
+            const note = document.createElement("p");
+            note.style.color = "#666";
+            note.style.padding = "10px";
+            note.style.backgroundColor = "#e9ecef";
+            note.style.borderRadius = "8px";
+            note.innerText = "ℹ️ This is a local copy. Edit and delete features are disabled for local copies.";
+            if (editSection) editSection.innerHTML = '';
+            if (editSection) editSection.appendChild(note);
+        }
     }
 }
 

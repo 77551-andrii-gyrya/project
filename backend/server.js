@@ -209,7 +209,7 @@ app.post('/api/sheets', async (req, res) => {
     try {
         const { user_id, title, content, file_url } = req.body;
         
-        console.log('Creating sheet:', { user_id, title, content, file_url });
+        console.log('Creating sheet:', { user_id, title });
 
         const contentStr = typeof content === 'string' ? content : JSON.stringify(content || {});
 
@@ -222,7 +222,7 @@ app.post('/api/sheets', async (req, res) => {
                 file_url: file_url,
                 created_at: new Date()
             }])
-            .select();
+            .select();  // This is important - returns the inserted data
 
         if (error) {
             console.error('Supabase error:', error);
@@ -232,34 +232,32 @@ app.post('/api/sheets', async (req, res) => {
         console.log('Sheet created, data:', data);
         
         if (data && data.length > 0) {
-            const sheet = data[0];
             // Parse content to get metadata
             let metadata = {};
             try {
-                metadata = JSON.parse(sheet.content || '{}');
+                metadata = JSON.parse(data[0].content || '{}');
             } catch (e) {
-                metadata = { description: sheet.content };
+                metadata = {};
             }
             
+            // Return the complete sheet data
             const responseData = {
-                id: sheet.id,
-                user_id: sheet.user_id,
-                title: sheet.title,
+                id: data[0].id,
+                user_id: data[0].user_id,
+                title: data[0].title,
+                content: data[0].content,
+                file_url: data[0].file_url,
+                created_at: data[0].created_at,
                 composer: metadata.composer || '',
                 subtitle: metadata.subtitle || '',
                 genre: metadata.genre || '',
-                description: metadata.description || '',
-                file_url: sheet.file_url,
-                created_at: sheet.created_at,
-                uploadDate: sheet.created_at,
-                uploadedBy: sheet.user_id,
-                content: sheet.content
+                description: metadata.description || ''
             };
             
-            console.log('Sending response:', responseData);
+            console.log('Returning response:', responseData);
             res.json(responseData);
         } else {
-            res.json(data[0]);
+            res.status(500).json({ error: 'Failed to create sheet' });
         }
     } catch (error) {
         console.error('Server error:', error);
