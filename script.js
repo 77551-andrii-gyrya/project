@@ -16,29 +16,12 @@ const SUPABASE_ANON_KEY = 'sb_publishable_r5Ifong7uapdREynXDoWfQ_MFwoF6YG';
 const SUPABASE_STORAGE_BUCKET = 'sheet-music';
 let supabaseClient = null;
 
-// Get all users
-let users = JSON.parse(localStorage.getItem("savedUsers") || "[]");
-// Remove the user with the problematic username
-users = users.filter(u => u.username !== "the_username");
-// Save back
-localStorage.setItem("savedUsers", JSON.stringify(users));
-
 function initSupabaseClient() {
-    console.log('Attempting to initialize Supabase client...');
-    console.log('typeof supabase:', typeof supabase);
-    
     if (typeof supabase !== 'undefined' && supabase?.createClient) {
-        try {
-            supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-            console.log('Supabase client initialized successfully');
-            console.log('supabaseClient:', supabaseClient);
-        } catch (error) {
-            console.error('Error creating Supabase client:', error);
-            supabaseClient = null;
-        }
+        supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        console.log('Supabase client initialized');
     } else {
-        console.error('Supabase library is not loaded or createClient is not available');
-        supabaseClient = null;
+        console.warn('Supabase library not loaded');
     }
 }
 
@@ -50,19 +33,51 @@ function checkIsDeveloper(userData) {
 // ===== SUPABASE AUTH FUNCTIONS =====
 async function signUp(email, password) {
     if (!supabaseClient) {
-        console.error('Supabase client not initialized');
         throw new Error('Supabase client is not initialized');
     }
     try {
-        console.log('Calling Supabase auth.signUp with:', email);
         const { data, error } = await supabaseClient.auth.signUp({
             email,
             password,
             options: {
-                emailRedirectTo: window.location.origin // Redirect after email confirmation
+                emailRedirectTo: window.location.origin
             }
         });
-        console.log('Supabase signUp response:', { data, error });
+        
+        // If user was created, also create user_stats entry
+        if (data?.user && !error) {
+            console.log('Creating user_stats for:', data.user.id);
+            
+            // Get username from email
+            const username = data.user.email.split('@')[0];
+            
+            // Check if this is the first user (should be developer)
+            const { count, error: countError } = await supabaseClient
+                .from('user_stats')
+                .select('*', { count: 'exact', head: true });
+            
+            const isFirstUser = !countError && count === 0;
+            
+            const { error: statsError } = await supabaseClient
+                .from('user_stats')
+                .upsert([{
+                    user_id: data.user.id,
+                    email: data.user.email,
+                    username: username,
+                    isDev: isFirstUser,
+                    total_sheets: 0,
+                    total_ratings: 0,
+                    total_comments: 0,
+                    updated_at: new Date().toISOString()
+                }], { onConflict: 'user_id' });
+            
+            if (statsError) {
+                console.warn('Could not create user_stats:', statsError);
+            } else {
+                console.log('User stats created successfully');
+            }
+        }
+        
         return { data, error };
     } catch (error) {
         console.error('Sign up error:', error);
@@ -78,6 +93,42 @@ async function signIn(email, password) {
         email,
         password,
     });
+    
+    // If login successful, ensure user_stats exists
+    if (data?.user && !error) {
+        try {
+            // Check if user_stats exists
+            const { data: statsData, error: statsError } = await supabaseClient
+                .from('user_stats')
+                .select('*')
+                .eq('user_id', data.user.id)
+                .maybeSingle();
+            
+            if (!statsData && !statsError) {
+                // Create user_stats if it doesn't exist
+                const username = data.user.email.split('@')[0];
+                const { error: insertError } = await supabaseClient
+                    .from('user_stats')
+                    .insert([{
+                        user_id: data.user.id,
+                        email: data.user.email,
+                        username: username,
+                        isDev: false,
+                        total_sheets: 0,
+                        total_ratings: 0,
+                        total_comments: 0,
+                        updated_at: new Date().toISOString()
+                    }]);
+                
+                if (insertError) {
+                    console.warn('Could not create user_stats on login:', insertError);
+                }
+            }
+        } catch (error) {
+            console.warn('Error checking user_stats:', error);
+        }
+    }
+    
     return { data, error };
 }
 
@@ -110,11 +161,11 @@ async function fileToBase64(file) {
 }
 
 async function uploadPdfToStorage(file) {
-    const fileName = `${currentUserData?.id || currentUserData?.username || 'guest'}-${Date.now()}-${file.name}`;
+    const userId = currentUserData?.id || currentUserData?.username || 'guest';
+    const fileName = `${userId}-${Date.now()}-${file.name}`;
     console.log('Uploading file:', fileName);
     
     const fileBase64 = await fileToBase64(file);
-    console.log('File converted to base64, length:', fileBase64.length);
 
     const response = await fetch(`${API_BASE_URL}/storage/upload`, {
         method: 'POST',
@@ -126,8 +177,6 @@ async function uploadPdfToStorage(file) {
         })
     });
 
-    console.log('Storage upload response status:', response.status);
-    
     if (!response.ok) {
         let errorText = '';
         try {
@@ -140,8 +189,6 @@ async function uploadPdfToStorage(file) {
     }
 
     const result = await response.json();
-    console.log('Storage upload result:', result);
-    
     if (result?.error) {
         throw new Error(result.error);
     }
@@ -180,10 +227,7 @@ async function uploadSheet(userId, title, content, fileUrl) {
         body: JSON.stringify(requestBody)
     });
     
-    console.log('Response status:', response.status);
-    
     if (!response.ok) {
-        // Try to get error details from response
         let errorText = '';
         try {
             const errorData = await response.json();
@@ -585,161 +629,6 @@ function ensureDeveloperAccount() {
     }
 }
 
-function clearAllUsers() {
-    if (!isDeveloper) {
-        alert("Developer access required.");
-        return;
-    }
-    localStorage.removeItem("savedUsers");
-    document.getElementById("DevOutput").innerText = "All registered users have been cleared.";
-    alert("All user registrations removed.");
-}
-
-function showDevUserStats() {
-    if (!isDeveloper) {
-        alert("Developer access required.");
-        return;
-    }
-    const users = getSavedUsers();
-    let output = `Total registered users: ${users.length}`;
-    if (users.length > 0) {
-        output += "\n\nUsers:\n" + users.map(u => `${u.username} (last login: ${u.lastLogin}, ip: ${u.ip}, banned: ${u.banned ? "yes" : "no"}, dev: ${u.isDev ? "yes" : "no"}, notifications: ${u.notifications?.length || 0})`).join("\n");
-    }
-    document.getElementById("DevOutput").innerText = output;
-}
-
-function banUser() {
-    if (!isDeveloper) {
-        alert("Developer access required.");
-        return;
-    }
-    const username = document.getElementById("DevUsername").value.trim();
-    if (!username) {
-        alert("Enter a username to ban.");
-        return;
-    }
-    const user = findUser(username);
-    if (!user) {
-        alert("User not found.");
-        return;
-    }
-    if (user.banned) {
-        alert("User is already banned.");
-        return;
-    }
-    user.banned = true;
-    saveUserCredentials(user);
-    document.getElementById("DevOutput").innerText = `User ${username} has been banned.`;
-}
-
-function unbanUser() {
-    if (!isDeveloper) {
-        alert("Developer access required.");
-        return;
-    }
-    const username = document.getElementById("DevUsername").value.trim();
-    if (!username) {
-        alert("Enter a username to unban.");
-        return;
-    }
-    const user = findUser(username);
-    if (!user) {
-        alert("User not found.");
-        return;
-    }
-    if (!user.banned) {
-        alert("User is not banned.");
-        return;
-    }
-    user.banned = false;
-    saveUserCredentials(user);
-    document.getElementById("DevOutput").innerText = `User ${username} has been unbanned.`;
-}
-
-function showBannedUsers() {
-    if (!isDeveloper) {
-        alert("Developer access required.");
-        return;
-    }
-    const users = getSavedUsers().filter(user => user.banned);
-    if (users.length === 0) {
-        document.getElementById("DevOutput").innerText = "No banned users.";
-        return;
-    }
-    document.getElementById("DevOutput").innerText = `Banned users:\n${users.map(user => user.username).join("\n")}`;
-}
-
-function notifyUsers() {
-    if (!isDeveloper) {
-        alert("Developer access required.");
-        return;
-    }
-    const message = document.getElementById("DevMessage").value.trim();
-    if (!message) {
-        alert("Enter a notification message.");
-        return;
-    }
-    const users = getSavedUsers();
-    if (users.length === 0) {
-        document.getElementById("DevOutput").innerText = "No users to notify.";
-        return;
-    }
-    users.forEach(user => {
-        if (!Array.isArray(user.notifications)) {
-            user.notifications = [];
-        }
-        user.notifications.push({ text: message, date: new Date().toISOString() });
-    });
-    setSavedUsers(users);
-    document.getElementById("DevOutput").innerText = `Notified ${users.length} users.`;
-}
-
-function clearNotifications() {
-    if (!isDeveloper) {
-        alert("Developer access required.");
-        return;
-    }
-    const users = getSavedUsers();
-    if (users.length === 0) {
-        document.getElementById("DevOutput").innerText = "No users to clear notifications for.";
-        return;
-    }
-    users.forEach(user => {
-        user.notifications = [];
-    });
-    setSavedUsers(users);
-    document.getElementById("DevOutput").innerText = "Cleared notifications for all users.";
-}
-
-function toggleUserDevStatus() {
-    if (!isDeveloper) {
-        alert("Developer access required.");
-        return;
-    }
-    
-    const username = document.getElementById("DevUsername").value.trim();
-    if (!username) {
-        alert("Enter a username to toggle developer status.");
-        return;
-    }
-    
-    const user = findUser(username);
-    if (!user) {
-        alert("User not found.");
-        return;
-    }
-    
-    if (user.username === currentUserData?.username) {
-        alert("You cannot change your own developer status.");
-        return;
-    }
-    
-    user.isDev = !user.isDev;
-    saveUserCredentials(user);
-    
-    document.getElementById("DevOutput").innerText = `User ${username} is now ${user.isDev ? 'a Developer' : 'not a Developer'}.`;
-}
-
 // ===== LOGIN/REGISTER FUNCTIONS =====
 const loginFormHTML = document.getElementById("LoginForm");
 const registerFormHTML = document.getElementById("RegisterForm");
@@ -793,66 +682,64 @@ async function submitLog() {
             return;
         }
 
-        let savedUser = findUser(username);
-        if (!savedUser) {
-            const users = getSavedUsers();
-            const existingUser = users.find(u => u.email === email);
-            if (existingUser) {
-                savedUser = existingUser;
-                if (savedUser.username !== username) {
-                    const updatedUsers = users.filter(u => u.username !== savedUser.username);
-                    savedUser.username = username;
-                    updatedUsers.push(savedUser);
-                    setSavedUsers(updatedUsers);
-                }
+        // Check if user_stats exists and get isDev
+        let isDev = false;
+        try {
+            const { data: statsData } = await supabaseClient
+                .from('user_stats')
+                .select('isDev')
+                .eq('user_id', user.id)
+                .maybeSingle();
+            
+            if (statsData) {
+                isDev = statsData.isDev || false;
             } else {
-                const allUsers = getSavedUsers();
-                const existingDev = allUsers.find(u => u.isDev === true);
+                // Create user_stats if it doesn't exist
+                const { error: insertError } = await supabaseClient
+                    .from('user_stats')
+                    .insert([{
+                        user_id: user.id,
+                        email: user.email,
+                        username: username,
+                        isDev: false,
+                        total_sheets: 0,
+                        total_ratings: 0,
+                        total_comments: 0,
+                        updated_at: new Date().toISOString()
+                    }]);
                 
-                savedUser = {
-                    id: user.id,
-                    username: username,
-                    email: email,
-                    ip: await retrieveIP(),
-                    lastLogin: new Date().toISOString(),
-                    banned: false,
-                    notifications: [],
-                    messages: [],
-                    avatar: "Reference/profiledefault.png",
-                    isDev: !existingDev && allUsers.length === 0
-                };
-                saveUserCredentials(savedUser);
-
-                try {
-                    await fetch(`${API_BASE_URL}/users/${user.id}/stats`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            total_sheets: 0,
-                            total_ratings: 0,
-                            total_comments: 0,
-                            isDev: savedUser.isDev
-                        })
-                    });
-                } catch (statsError) {
-                    console.warn('Could not save user stats:', statsError);
+                if (insertError) {
+                    console.warn('Could not create user_stats:', insertError);
                 }
             }
+        } catch (statsError) {
+            console.warn('Error fetching user_stats:', statsError);
+        }
+
+        let savedUser = findUser(username);
+        if (!savedUser) {
+            savedUser = {
+                id: user.id,
+                username: username,
+                email: email,
+                password: password,
+                ip: await retrieveIP(),
+                lastLogin: new Date().toISOString(),
+                banned: false,
+                notifications: [],
+                messages: [],
+                avatar: "Reference/profiledefault.png",
+                isDev: isDev
+            };
+            saveUserCredentials(savedUser);
         } else {
             savedUser.id = user.id;
             savedUser.email = email;
             savedUser.ip = await retrieveIP();
             savedUser.lastLogin = new Date().toISOString();
-            
-            if (savedUser.isDev === undefined) {
-                savedUser.isDev = false;
-            }
-            
+            savedUser.isDev = isDev;
             saveUserCredentials(savedUser);
         }
-
-        // Ensure dev status is correct
-        isDeveloper = checkIsDeveloper(savedUser);
 
         alert("Logged in successfully!");
         UserLoggedIn(savedUser);
@@ -883,64 +770,87 @@ async function submitReg() {
 
     // Validation
     if (!username || !newEmail || !newPassword || !confirmPassword) {
-        if (status) status.innerText = "Please complete all registration fields.";
+        if (status) {
+            status.innerText = "Please complete all registration fields.";
+            status.style.color = "red";
+        }
         return;
     }
 
     if (username.length < 3) {
-        if (status) status.innerText = "Username must be at least 3 characters.";
+        if (status) {
+            status.innerText = "Username must be at least 3 characters.";
+            status.style.color = "red";
+        }
         return;
     }
 
     if (newPassword !== confirmPassword) {
-        if (status) status.innerText = "Passwords do not match!";
+        if (status) {
+            status.innerText = "Passwords do not match!";
+            status.style.color = "red";
+        }
         return;
     }
 
     if (newPassword.length < 4) {
-        if (status) status.innerText = "Password must be at least 4 characters.";
+        if (status) {
+            status.innerText = "Password must be at least 4 characters.";
+            status.style.color = "red";
+        }
         return;
     }
 
     // Check if username already exists in localStorage
-    console.log('Checking localStorage for existing users...');
     const existingUser = findUser(username);
     if (existingUser) {
-        console.log('Username already exists in localStorage:', existingUser);
-        if (status) status.innerText = "Username already taken. Please choose another.";
-        return;
-    }
-
-    // Check if email already exists in localStorage
-    const users = getSavedUsers();
-    const existingEmail = users.find(u => u.email === newEmail);
-    if (existingEmail) {
-        console.log('Email already exists in localStorage:', existingEmail);
-        if (status) status.innerText = "Email already registered. Please login or use another email.";
+        if (status) {
+            status.innerText = "Username already taken. Please choose another.";
+            status.style.color = "red";
+        }
         return;
     }
 
     try {
         console.log('Attempting to sign up with Supabase...');
-        console.log('Supabase client:', supabaseClient);
         
         const { data, error } = await signUp(newEmail, newPassword);
         console.log('Sign up response:', { data, error });
         
         if (error) {
             console.error('Sign up error:', error);
+            
+            if (error.message && error.message.includes('rate limit')) {
+                if (status) {
+                    status.innerText = "Too many registration attempts. Please wait 5-10 minutes and try again.";
+                    status.style.color = "orange";
+                }
+                return;
+            }
+            
             if (error.message && error.message.includes('already registered')) {
-                if (status) status.innerText = "Email already registered in Supabase. Please login.";
-            } else {
-                if (status) status.innerText = error.message || "Registration failed.";
+                if (status) {
+                    status.innerText = "Email already registered. Please login instead.";
+                    status.style.color = "orange";
+                }
+                if (loginFormHTML) loginFormHTML.style.display = "block";
+                if (registerFormHTML) registerFormHTML.style.display = "none";
+                return;
+            }
+            
+            if (status) {
+                status.innerText = error.message || "Registration failed. Please try again.";
+                status.style.color = "red";
             }
             return;
         }
 
         const user = data?.user;
         if (!user) {
-            // User created but email confirmation is required
-            if (status) status.innerText = "Registration successful! Please check your email to verify your account.";
+            if (status) {
+                status.innerText = "Registration successful! Please check your email to verify your account.";
+                status.style.color = "green";
+            }
             if (registerFormHTML) registerFormHTML.style.display = "none";
             if (loginFormHTML) loginFormHTML.style.display = "block";
             return;
@@ -948,78 +858,64 @@ async function submitReg() {
 
         console.log('User registered successfully:', user);
 
-        // Check if this user should be a developer (first user)
-        const allUsers = getSavedUsers();
-        const existingDev = allUsers.find(u => u.isDev === true);
-        const shouldBeDev = allUsers.length === 0 && !existingDev;
+        // Get isDev from user_stats (should have been created in signUp)
+        let isDev = false;
+        try {
+            const { data: statsData } = await supabaseClient
+                .from('user_stats')
+                .select('isDev')
+                .eq('user_id', user.id)
+                .maybeSingle();
+            
+            if (statsData) {
+                isDev = statsData.isDev || false;
+                console.log('User isDev:', isDev);
+            }
+        } catch (statsError) {
+            console.warn('Could not fetch user_stats:', statsError);
+        }
 
         // Create user object for localStorage
         const savedUser = {
             id: user.id,
             username: username,
             email: newEmail,
-            password: newPassword, // Store for local session
+            password: newPassword,
             ip: await retrieveIP(),
             lastLogin: new Date().toISOString(),
             banned: false,
             notifications: [],
             messages: [],
             avatar: "Reference/profiledefault.png",
-            isDev: shouldBeDev
+            isDev: isDev
         };
         
-        // Save to localStorage
         saveUserCredentials(savedUser);
         console.log('User saved to localStorage:', savedUser);
 
-        // Try to save user stats to Supabase (optional - don't fail if it doesn't work)
-        try {
-            console.log('Saving user stats to backend...');
-            const statsResponse = await fetch(`${API_BASE_URL}/users/${user.id}/stats`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    total_sheets: 0,
-                    total_ratings: 0,
-                    total_comments: 0,
-                    isDev: shouldBeDev
-                })
-            });
-            console.log('Stats response:', statsResponse);
-        } catch (statsError) {
-            console.warn('Could not save user stats (backend may not be running):', statsError);
-            // Don't fail the registration if stats can't be saved
-        }
-
-        // Update status message
         if (status) {
-            status.innerText = shouldBeDev ? 
-                "Registration successful! You are the first user and have been granted Developer status." : 
+            status.innerText = isDev ? 
+                "Registration successful! You have been granted Developer status." : 
                 "Registration successful! You are now logged in.";
             status.style.color = "green";
         }
         
-        // Show alert
-        if (shouldBeDev) {
-            alert("Welcome! You are the first user and have been granted Developer permissions.");
+        if (isDev) {
+            alert("Welcome! You have been granted Developer permissions.");
         } else {
             alert("Registration successful! Welcome, " + username + "!");
         }
         
-        // Log the user in
         UserLoggedIn(savedUser);
         
-        // Hide registration form
         if (loginFormHTML) loginFormHTML.style.display = "none";
         if (registerFormHTML) registerFormHTML.style.display = "none";
         
-        // Clear form fields
         document.getElementById("newUsername").value = "";
         document.getElementById("newEmail").value = "";
         document.getElementById("newPassword").value = "";
         document.getElementById("confirmPassword").value = "";
         
-        // Refresh the UI
         renderHome();
         updateAuthNav();
         updateDevNav();
@@ -1089,7 +985,6 @@ function loadUserSession() {
 }
 
 function UserLoggedIn(userData) {
-    console.log('UserLoggedIn called with:', userData);
     isUserLoggedIn = true;
     currentUserData = userData || currentUserData || getSavedUser() || { 
         username: "Guest", 
@@ -1099,7 +994,6 @@ function UserLoggedIn(userData) {
         isDev: false
     };
     isDeveloper = checkIsDeveloper(currentUserData);
-    console.log('isDeveloper:', isDeveloper);
     setProfileVisibility(true);
     updateAuthNav();
     updateDevNav();
@@ -1746,11 +1640,9 @@ async function addSheetMusic() {
     try {
         if (status) status.innerText = "Uploading PDF to storage...";
         
-        // First, upload the PDF to storage
         const fileUrl = await uploadPdfToStorage(file);
         console.log('File uploaded, URL:', fileUrl);
         
-        // Create metadata object
         const metadata = {
             composer: composer,
             subtitle: subtitle,
@@ -1758,21 +1650,15 @@ async function addSheetMusic() {
             description: description
         };
         
-        console.log('Uploading sheet with data:', {
-            user_id: currentUserData?.id || currentUserData?.username,
-            title: title,
-            content: metadata,
-            file_url: fileUrl
-        });
+        // Use the UUID from Supabase
+        const userId = currentUserData?.id;
+        if (!userId) {
+            throw new Error('User ID not found. Please log in again.');
+        }
         
-        // Then upload the sheet data to the database
-        const response = await uploadSheet(
-            currentUserData?.id || currentUserData?.username, 
-            title, 
-            metadata, 
-            fileUrl
-        );
+        console.log('Uploading with user_id:', userId);
         
+        const response = await uploadSheet(userId, title, metadata, fileUrl);
         console.log('Upload response:', response);
         
         if (response?.error) {
@@ -1781,7 +1667,6 @@ async function addSheetMusic() {
         
         if (status) status.innerText = "Sheet music uploaded successfully!";
         
-        // Clear form
         if (fileInput) fileInput.value = "";
         document.getElementById("sheetTitle").value = "";
         document.getElementById("sheetComposer").value = "";
@@ -1868,7 +1753,6 @@ function renderSheetMusicViewer(item) {
     }
 
     const commentsSection = document.getElementById("ViewerComments");
-    const user = currentUserData?.username || "Guest";
     const commentsHtml = document.createElement("div");
     commentsHtml.innerHTML = `<h3>Comments</h3>`;
     const commentsList = document.createElement("div");
@@ -2169,6 +2053,162 @@ function submitContact() {
     if (msgEl) msgEl.value = "";
 }
 
+// ===== DEVELOPER PANEL FUNCTIONS =====
+function banUser() {
+    if (!isDeveloper) {
+        alert("Developer access required.");
+        return;
+    }
+    const username = document.getElementById("DevUsername").value.trim();
+    if (!username) {
+        alert("Enter a username to ban.");
+        return;
+    }
+    const user = findUser(username);
+    if (!user) {
+        alert("User not found.");
+        return;
+    }
+    if (user.banned) {
+        alert("User is already banned.");
+        return;
+    }
+    user.banned = true;
+    saveUserCredentials(user);
+    document.getElementById("DevOutput").innerText = `User ${username} has been banned.`;
+}
+
+function unbanUser() {
+    if (!isDeveloper) {
+        alert("Developer access required.");
+        return;
+    }
+    const username = document.getElementById("DevUsername").value.trim();
+    if (!username) {
+        alert("Enter a username to unban.");
+        return;
+    }
+    const user = findUser(username);
+    if (!user) {
+        alert("User not found.");
+        return;
+    }
+    if (!user.banned) {
+        alert("User is not banned.");
+        return;
+    }
+    user.banned = false;
+    saveUserCredentials(user);
+    document.getElementById("DevOutput").innerText = `User ${username} has been unbanned.`;
+}
+
+function showBannedUsers() {
+    if (!isDeveloper) {
+        alert("Developer access required.");
+        return;
+    }
+    const users = getSavedUsers().filter(user => user.banned);
+    if (users.length === 0) {
+        document.getElementById("DevOutput").innerText = "No banned users.";
+        return;
+    }
+    document.getElementById("DevOutput").innerText = `Banned users:\n${users.map(user => user.username).join("\n")}`;
+}
+
+function notifyUsers() {
+    if (!isDeveloper) {
+        alert("Developer access required.");
+        return;
+    }
+    const message = document.getElementById("DevMessage").value.trim();
+    if (!message) {
+        alert("Enter a notification message.");
+        return;
+    }
+    const users = getSavedUsers();
+    if (users.length === 0) {
+        document.getElementById("DevOutput").innerText = "No users to notify.";
+        return;
+    }
+    users.forEach(user => {
+        if (!Array.isArray(user.notifications)) {
+            user.notifications = [];
+        }
+        user.notifications.push({ text: message, date: new Date().toISOString() });
+    });
+    setSavedUsers(users);
+    document.getElementById("DevOutput").innerText = `Notified ${users.length} users.`;
+}
+
+function clearNotifications() {
+    if (!isDeveloper) {
+        alert("Developer access required.");
+        return;
+    }
+    const users = getSavedUsers();
+    if (users.length === 0) {
+        document.getElementById("DevOutput").innerText = "No users to clear notifications for.";
+        return;
+    }
+    users.forEach(user => {
+        user.notifications = [];
+    });
+    setSavedUsers(users);
+    document.getElementById("DevOutput").innerText = "Cleared notifications for all users.";
+}
+
+function showDevUserStats() {
+    if (!isDeveloper) {
+        alert("Developer access required.");
+        return;
+    }
+    const users = getSavedUsers();
+    let output = `Total registered users: ${users.length}`;
+    if (users.length > 0) {
+        output += "\n\nUsers:\n" + users.map(u => `${u.username} (last login: ${u.lastLogin}, ip: ${u.ip}, banned: ${u.banned ? "yes" : "no"}, dev: ${u.isDev ? "yes" : "no"}, notifications: ${u.notifications?.length || 0})`).join("\n");
+    }
+    document.getElementById("DevOutput").innerText = output;
+}
+
+function clearAllUsers() {
+    if (!isDeveloper) {
+        alert("Developer access required.");
+        return;
+    }
+    localStorage.removeItem("savedUsers");
+    document.getElementById("DevOutput").innerText = "All registered users have been cleared.";
+    alert("All user registrations removed.");
+}
+
+function toggleUserDevStatus() {
+    if (!isDeveloper) {
+        alert("Developer access required.");
+        return;
+    }
+    
+    const username = document.getElementById("DevUsername").value.trim();
+    if (!username) {
+        alert("Enter a username to toggle developer status.");
+        return;
+    }
+    
+    const user = findUser(username);
+    if (!user) {
+        alert("User not found.");
+        return;
+    }
+    
+    if (user.username === currentUserData?.username) {
+        alert("You cannot change your own developer status.");
+        return;
+    }
+    
+    user.isDev = !user.isDev;
+    saveUserCredentials(user);
+    
+    document.getElementById("DevOutput").innerText = `User ${username} is now ${user.isDev ? 'a Developer' : 'not a Developer'}.`;
+}
+
 // ===== UTILITY FUNCTIONS =====
 function escapeHtml(value) {
     return String(value || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\"/g, "&quot;").replace(/'/g, "&#39;");
@@ -2203,75 +2243,80 @@ async function restoreSupabaseSession() {
 }
 
 async function SiteLoaded() {
-    try {
-        console.log('Site loading started...');
-        initSupabaseClient();
+    console.log('Site loading started...');
+    initSupabaseClient();
+    ensureDeveloperAccount();
+    
+    const supabaseUser = await restoreSupabaseSession();
+    if (supabaseUser) {
+        console.log('Supabase user found:', supabaseUser.email);
         
-        // Check if supabaseClient is initialized
-        if (!supabaseClient) {
-            console.warn('Supabase client not initialized. Check if the Supabase library is loaded.');
-        } else {
-            console.log('Supabase client initialized successfully');
-        }
-        
-        ensureDeveloperAccount();
-        
-        const supabaseUser = await restoreSupabaseSession();
-        if (supabaseUser) {
-            console.log('Supabase user found:', supabaseUser.email);
-            let savedUser = findUser(supabaseUser.email);
-            if (!savedUser) {
-                const allUsers = getSavedUsers();
-                const existingDev = allUsers.find(u => u.isDev === true);
-                savedUser = {
-                    username: supabaseUser.email,
-                    email: supabaseUser.email,
-                    ip: await retrieveIP(),
-                    lastLogin: new Date().toISOString(),
-                    banned: false,
-                    notifications: [],
-                    messages: [],
-                    avatar: "Reference/profiledefault.png",
-                    isDev: !existingDev && allUsers.length === 0
-                };
-            } else {
-                savedUser.ip = await retrieveIP();
-                savedUser.lastLogin = new Date().toISOString();
+        // Get user_stats from Supabase
+        let isDev = false;
+        try {
+            const { data: statsData } = await supabaseClient
+                .from('user_stats')
+                .select('isDev')
+                .eq('user_id', supabaseUser.id)
+                .maybeSingle();
+            
+            if (statsData) {
+                isDev = statsData.isDev || false;
             }
-            saveUserCredentials(savedUser);
-            UserLoggedIn(savedUser);
-        } else {
-            console.log('No Supabase user found, loading local session...');
-            loadUserSession();
+        } catch (statsError) {
+            console.warn('Could not fetch user_stats:', statsError);
         }
         
-        // Hide login/register forms initially
-        const loginForm = document.getElementById("LoginForm");
-        const registerForm = document.getElementById("RegisterForm");
-        if (loginForm) loginForm.style.display = "none";
-        if (registerForm) registerForm.style.display = "none";
-        
-        // Show Home content
-        document.getElementById("HomeContent").style.display = "block";
-        document.getElementById("CatalogContent").style.display = "none";
-        document.getElementById("AboutUSContent").style.display = "none";
-        document.getElementById("ContactContent").style.display = "none";
-        document.getElementById("DeveloperContent").style.display = "none";
-        document.getElementById("ProfileContent").style.display = "none";
-        document.getElementById("LoginRegContent").style.display = "none";
-        
-        updateAuthNav();
-        updateDevNav();
-        renderHome();
-        
-        console.log('Site loaded successfully');
-    } catch (error) {
-        console.error('Error loading site:', error);
-        alert('There was an error loading the site. Please refresh the page.');
+        let savedUser = findUser(supabaseUser.email);
+        if (!savedUser) {
+            const allUsers = getSavedUsers();
+            const existingDev = allUsers.find(u => u.isDev === true);
+            savedUser = {
+                id: supabaseUser.id,
+                username: supabaseUser.email.split('@')[0],
+                email: supabaseUser.email,
+                ip: await retrieveIP(),
+                lastLogin: new Date().toISOString(),
+                banned: false,
+                notifications: [],
+                messages: [],
+                avatar: "Reference/profiledefault.png",
+                isDev: isDev || (!existingDev && allUsers.length === 0)
+            };
+        } else {
+            savedUser.id = supabaseUser.id;
+            savedUser.ip = await retrieveIP();
+            savedUser.lastLogin = new Date().toISOString();
+            savedUser.isDev = isDev || savedUser.isDev;
+        }
+        saveUserCredentials(savedUser);
+        UserLoggedIn(savedUser);
+    } else {
+        console.log('No Supabase user found, loading local session...');
+        loadUserSession();
     }
+    
+    const loginForm = document.getElementById("LoginForm");
+    const registerForm = document.getElementById("RegisterForm");
+    if (loginForm) loginForm.style.display = "none";
+    if (registerForm) registerForm.style.display = "none";
+    
+    document.getElementById("HomeContent").style.display = "block";
+    document.getElementById("CatalogContent").style.display = "none";
+    document.getElementById("AboutUSContent").style.display = "none";
+    document.getElementById("ContactContent").style.display = "none";
+    document.getElementById("DeveloperContent").style.display = "none";
+    document.getElementById("ProfileContent").style.display = "none";
+    document.getElementById("LoginRegContent").style.display = "none";
+    
+    updateAuthNav();
+    updateDevNav();
+    renderHome();
+    
+    console.log('Site loaded successfully');
 }
 
-// Make sure all functions are globally accessible
+// ===== MAKE FUNCTIONS GLOBALLY ACCESSIBLE =====
 window.SiteLoaded = SiteLoaded;
 window.Home = Home;
 window.Catalog = Catalog;
