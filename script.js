@@ -111,21 +111,39 @@ async function fileToBase64(file) {
 
 async function uploadPdfToStorage(file) {
     const fileName = `${currentUserData?.id || currentUserData?.username || 'guest'}-${Date.now()}-${file.name}`;
+    console.log('Uploading file:', fileName);
+    
     const fileBase64 = await fileToBase64(file);
+    console.log('File converted to base64, length:', fileBase64.length);
 
     const response = await fetch(`${API_BASE_URL}/storage/upload`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-            fileName,
-            fileBase64,
+            fileName: fileName,
+            fileBase64: fileBase64,
             contentType: file.type
         })
     });
 
+    console.log('Storage upload response status:', response.status);
+    
+    if (!response.ok) {
+        let errorText = '';
+        try {
+            const errorData = await response.json();
+            errorText = JSON.stringify(errorData);
+        } catch (e) {
+            errorText = await response.text();
+        }
+        throw new Error(`Storage upload failed: ${response.status} - ${errorText}`);
+    }
+
     const result = await response.json();
-    if (!response.ok || result?.error) {
-        throw new Error(result?.error || 'Failed to upload PDF');
+    console.log('Storage upload result:', result);
+    
+    if (result?.error) {
+        throw new Error(result.error);
     }
     return result.publicUrl;
 }
@@ -144,21 +162,40 @@ async function getSheets(userId = null) {
 }
 
 async function uploadSheet(userId, title, content, fileUrl) {
+    // Make sure content is a string
+    const contentStr = typeof content === 'object' ? JSON.stringify(content) : content;
+    
     const requestBody = {
         user_id: userId,
-        title,
-        content: typeof content === 'object' ? JSON.stringify(content) : content,
+        title: title,
+        content: contentStr,
         file_url: fileUrl
     };
+
+    console.log('Sending to backend:', requestBody);
 
     const response = await fetch(`${API_BASE_URL}/sheets`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(requestBody)
     });
+    
+    console.log('Response status:', response.status);
+    
     if (!response.ok) {
-        throw new Error(`API error: ${response.status}`);
+        // Try to get error details from response
+        let errorText = '';
+        try {
+            const errorData = await response.json();
+            errorText = JSON.stringify(errorData);
+            console.error('Error response:', errorData);
+        } catch (e) {
+            errorText = await response.text();
+            console.error('Error response text:', errorText);
+        }
+        throw new Error(`API error: ${response.status} - ${errorText}`);
     }
+    
     const data = await response.json();
     if (data?.error) {
         throw new Error(data.error);
@@ -1708,29 +1745,50 @@ async function addSheetMusic() {
 
     try {
         if (status) status.innerText = "Uploading PDF to storage...";
+        
+        // First, upload the PDF to storage
         const fileUrl = await uploadPdfToStorage(file);
+        console.log('File uploaded, URL:', fileUrl);
+        
+        // Create metadata object
         const metadata = {
-            composer,
-            subtitle,
-            genre,
-            description
+            composer: composer,
+            subtitle: subtitle,
+            genre: genre,
+            description: description
         };
-        const response = await uploadSheet(currentUserData?.id || currentUserData?.username, title, metadata, fileUrl);
+        
+        console.log('Uploading sheet with data:', {
+            user_id: currentUserData?.id || currentUserData?.username,
+            title: title,
+            content: metadata,
+            file_url: fileUrl
+        });
+        
+        // Then upload the sheet data to the database
+        const response = await uploadSheet(
+            currentUserData?.id || currentUserData?.username, 
+            title, 
+            metadata, 
+            fileUrl
+        );
+        
+        console.log('Upload response:', response);
+        
         if (response?.error) {
             throw new Error(response.error);
         }
-        if (status) status.innerText = "Sheet music uploaded successfully.";
+        
+        if (status) status.innerText = "Sheet music uploaded successfully!";
+        
+        // Clear form
         if (fileInput) fileInput.value = "";
-        const titleInput = document.getElementById("sheetTitle");
-        const composerInput = document.getElementById("sheetComposer");
-        const subtitleInput = document.getElementById("sheetSubtitle");
-        const genreInput = document.getElementById("sheetGenre");
-        const descInput = document.getElementById("sheetDescription");
-        if (titleInput) titleInput.value = "";
-        if (composerInput) composerInput.value = "";
-        if (subtitleInput) subtitleInput.value = "";
-        if (genreInput) genreInput.value = "";
-        if (descInput) descInput.value = "";
+        document.getElementById("sheetTitle").value = "";
+        document.getElementById("sheetComposer").value = "";
+        document.getElementById("sheetSubtitle").value = "";
+        document.getElementById("sheetGenre").value = "";
+        document.getElementById("sheetDescription").value = "";
+        
         renderCatalog();
     } catch (error) {
         console.error('Upload failed:', error);

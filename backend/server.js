@@ -136,99 +136,49 @@ app.post('/api/users/:userId/stats', async (req, res) => {
 });
 
 // ===== SHEETS ENDPOINTS =====
-app.get('/api/sheets', async (req, res) => {
+app.post('/api/sheets', async (req, res) => {
     try {
-        const { userId } = req.query;
-        let query = supabase.from('sheets').select('*');
-
-        if (userId) {
-            query = query.eq('user_id', userId);
+        const { user_id, title, content, file_url } = req.body;
+        
+        console.log('Received sheet data:', { user_id, title, content, file_url });
+        
+        // Validate required fields
+        if (!user_id) {
+            return res.status(400).json({ error: 'user_id is required' });
+        }
+        if (!title) {
+            return res.status(400).json({ error: 'title is required' });
+        }
+        if (!file_url) {
+            return res.status(400).json({ error: 'file_url is required' });
         }
 
-        const { data: dbData, error: dbError } = await query.order('created_at', { ascending: false });
-        if (dbError) throw dbError;
-        const dbSheets = dbData || [];
+        // Ensure content is a string
+        const contentStr = typeof content === 'string' ? content : JSON.stringify(content || {});
+        
+        console.log('Inserting into sheets:', { user_id, title, content: contentStr, file_url });
 
-        const dbSheetsWithUrls = await Promise.all(
-            dbSheets.map(async (sheet) => {
-                const enriched = enrichSheet(sheet);
-                return {
-                    ...enriched,
-                    download_url: await getSignedUrl(sheet.file_url)
-                };
-            })
-        );
+        const { data, error } = await supabaseAdmin
+            .from('sheets')
+            .insert([{
+                user_id: user_id,
+                title: title,
+                content: contentStr,
+                file_url: file_url,
+                created_at: new Date()
+            }])
+            .select();
 
-        // Get storage-only files
-        let storageExtra = [];
-        try {
-            const listPrefix = 'sheets';
-            const { data: objects, error: listError } = await supabaseAdmin.storage
-                .from(storageBucket)
-                .list(listPrefix, { limit: 1000 });
-                
-            if (!listError && Array.isArray(objects)) {
-                const referenced = new Set(dbSheets.map(s => {
-                    try {
-                        const parts = (s.file_url || '').split('/');
-                        return parts[parts.length - 1];
-                    } catch (e) { return null; }
-                }).filter(Boolean));
-
-                const extras = objects.filter(obj => !referenced.has(obj.name));
-                storageExtra = await Promise.all(extras.map(async (obj) => {
-                    const filePath = `${listPrefix}/${obj.name}`;
-                    let signed = null;
-                    try {
-                        const { data: signedData } = await supabaseAdmin.storage
-                            .from(storageBucket)
-                            .createSignedUrl(filePath, 60 * 60);
-                        if (signedData?.signedUrl) signed = signedData.signedUrl;
-                    } catch (e) { signed = null; }
-                    
-                    let publicUrl = null;
-                    try {
-                        const { data: pubData } = await supabaseAdmin.storage
-                            .from(storageBucket)
-                            .getPublicUrl(filePath);
-                        publicUrl = pubData?.publicUrl || null;
-                    } catch (e) { publicUrl = null; }
-
-                    const nameWithoutExt = obj.name.replace(/\.[^/.]+$/, '');
-                    const parts = nameWithoutExt.split(' - ');
-                    
-                    return {
-                        id: `storage-${obj.id || obj.name}`,
-                        user_id: null,
-                        title: parts[0] || obj.name,
-                        composer: parts[1] || '',
-                        subtitle: '',
-                        genre: '',
-                        description: '',
-                        content: '',
-                        file_url: publicUrl || `storage://${storageBucket}/${filePath}`,
-                        download_url: signed || publicUrl || `storage://${storageBucket}/${filePath}`,
-                        rating_count: 0,
-                        average_rating: 0,
-                        created_at: obj.created_at || obj.updated_at || null,
-                        isStorageOnly: true
-                    };
-                }));
-            }
-        } catch (err) {
-            console.warn('Storage listing failed:', err?.message || err);
+        if (error) {
+            console.error('Supabase error:', error);
+            return res.status(400).json({ error: error.message });
         }
-
-        const combined = [...dbSheetsWithUrls, ...storageExtra];
-        combined.sort((a, b) => {
-            const ta = a.created_at ? new Date(a.created_at).getTime() : 0;
-            const tb = b.created_at ? new Date(b.created_at).getTime() : 0;
-            return tb - ta;
-        });
-
-        res.json(combined);
+        
+        console.log('Sheet created:', data);
+        res.json(data[0]);
     } catch (error) {
-        res.status(400).json({ error: error.message });
+        console.error('Server error:', error);
+        res.status(500).json({ error: error.message });
     }
 });
 
