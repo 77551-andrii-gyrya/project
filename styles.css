@@ -475,3 +475,155 @@ table th {
         min-height: 280px;
     }
 }
+
+/* Sheet Music Viewer Styles */
+#SheetMusicViewer {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 20px;
+}
+
+#ViewerPdf {
+    width: 100%;
+    min-height: 600px;
+    border: 1px solid #ddd;
+    border-radius: 12px;
+    background: #f8f9fa;
+}
+
+/* Rating Styles */
+#RatingDisplay {
+    padding: 10px 0;
+}
+
+#StarDisplay {
+    letter-spacing: 2px;
+}
+
+#RatingValue {
+    min-width: 150px;
+}
+
+#RatingForm button,
+#CommentForm button {
+    transition: all 0.3s ease;
+}
+
+#RatingForm button:hover,
+#CommentForm button:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+}
+
+/* Comment Styles */
+#CommentsList {
+    max-height: 400px;
+    overflow-y: auto;
+}
+
+.comment-item {
+    background: white;
+    padding: 15px;
+    border-radius: 10px;
+    margin-bottom: 12px;
+    border: 1px solid #e9ecef;
+    transition: all 0.2s ease;
+}
+
+.comment-item:hover {
+    border-color: #ced4da;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+}
+
+.comment-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+}
+
+.comment-user {
+    font-weight: 600;
+    color: #203547;
+}
+
+.comment-date {
+    color: #999;
+    font-size: 0.8rem;
+}
+
+.comment-text {
+    color: #333;
+    line-height: 1.6;
+    word-wrap: break-word;
+}
+
+.comment-actions {
+    margin-top: 8px;
+}
+
+.comment-actions button {
+    padding: 4px 12px;
+    font-size: 0.75rem;
+    background: #dc3545;
+    color: white;
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.comment-actions button:hover {
+    background: #c82333;
+    transform: scale(1.05);
+}
+
+.comment-local-badge {
+    display: inline-block;
+    padding: 2px 10px;
+    background: #fff3cd;
+    color: #856404;
+    border-radius: 12px;
+    font-size: 0.7rem;
+    margin-left: 8px;
+}
+
+/* Rating Badge */
+.rating-badge {
+    display: inline-block;
+    padding: 4px 12px;
+    background: #28a745;
+    color: white;
+    border-radius: 20px;
+    font-size: 0.85rem;
+    font-weight: 500;
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+    #ViewerPdf {
+        min-height: 400px;
+    }
+    
+    #RatingDisplay {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+    
+    #RatingForm div,
+    #CommentForm div {
+        flex-direction: column;
+        width: 100%;
+    }
+    
+    #RatingValue,
+    #CommentText {
+        width: 100% !important;
+    }
+    
+    #RatingForm button,
+    #CommentForm button {
+        width: 100%;
+    }
+}

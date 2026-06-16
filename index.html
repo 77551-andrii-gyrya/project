@@ -82,16 +82,71 @@
         <section id="CatalogList"></section>
         <section id="CatalogUserProfile" class="hidden-panel"></section>
         <section id="SheetMusicViewer">
-            <button type="button" onclick="closeSheetMusicViewer()">Back to Catalog</button>
-            <h2 id="ViewerTitle"></h2>
-            <p id="ViewerMeta"></p>
-            <div id="ViewerDescription"></div>
-            <iframe id="ViewerPdf" title="Sheet music viewer"></iframe>
-            <section id="ViewerComments"></section>
-            <section id="ViewerRating"></section>
-            <button type="button" id="ViewerEditToggle" class="hidden-panel" onclick="toggleViewerEditSection()">Show edit panel</button>
-            <section id="ViewerEdit" class="hidden-panel"></section>
-        </section>
+    <button type="button" onclick="closeSheetMusicViewer()">Back to Catalog</button>
+    <h2 id="ViewerTitle"></h2>
+    <p id="ViewerMeta"></p>
+    <div id="ViewerDescription"></div>
+    
+    <!-- PDF Viewer -->
+    <div style="margin: 20px 0;">
+        <iframe id="ViewerPdf" title="Sheet music viewer" style="width:100%;min-height:600px;border:1px solid #ddd;border-radius:8px;"></iframe>
+    </div>
+    
+    <!-- Rating Section -->
+    <section id="ViewerRating" style="background:#f8f9fa;padding:20px;border-radius:12px;margin-top:20px;">
+        <h3>⭐ Rating</h3>
+        <div id="RatingDisplay">
+            <div style="display:flex;align-items:center;gap:15px;flex-wrap:wrap;">
+                <span style="font-size:2rem;font-weight:bold;color:#203547;" id="AverageRatingDisplay">--</span>
+                <span style="color:#666;" id="RatingCountDisplay">(0 ratings)</span>
+                <div id="StarDisplay" style="font-size:1.8rem;color:#ffc107;">☆☆☆☆☆</div>
+            </div>
+        </div>
+        <div id="UserRatingDisplay" style="margin-top:10px;color:#666;font-size:0.95rem;"></div>
+        <div id="RatingForm" style="margin-top:15px;padding-top:15px;border-top:1px solid #ddd;display:none;">
+            <label for="RatingValue" style="display:block;margin-bottom:8px;font-weight:500;">Your rating:</label>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                <select id="RatingValue" style="padding:10px 15px;border-radius:8px;border:1px solid #ddd;font-size:1rem;">
+                    <option value="1">⭐ 1 - Poor</option>
+                    <option value="2">⭐⭐ 2 - Fair</option>
+                    <option value="3">⭐⭐⭐ 3 - Good</option>
+                    <option value="4">⭐⭐⭐⭐ 4 - Very Good</option>
+                    <option value="5">⭐⭐⭐⭐⭐ 5 - Excellent</option>
+                </select>
+                <button type="button" onclick="submitRating()" style="padding:10px 25px;background:#28a745;color:white;border:none;border-radius:8px;cursor:pointer;">Submit Rating</button>
+                <button type="button" onclick="removeRating()" id="RemoveRatingBtn" style="padding:10px 25px;background:#dc3545;color:white;border:none;border-radius:8px;cursor:pointer;display:none;">Remove My Rating</button>
+            </div>
+            <p id="RatingStatus" style="margin-top:10px;font-size:0.9rem;"></p>
+        </div>
+        <div id="RatingNote" style="margin-top:10px;padding:10px;background:#fff3cd;border-radius:8px;border:1px solid #ffc107;display:none;">
+            <span style="color:#856404;">ℹ️ This is a local copy. Ratings are saved locally.</span>
+        </div>
+    </section>
+    
+    <!-- Comments Section -->
+    <section id="ViewerComments" style="background:#f8f9fa;padding:20px;border-radius:12px;margin-top:20px;">
+        <h3>💬 Comments (<span id="CommentCount">0</span>)</h3>
+        <div id="CommentsList" style="margin-top:15px;">
+            <p style="color:#666;">No comments yet. Be the first to comment!</p>
+        </div>
+        <div id="CommentForm" style="margin-top:20px;padding-top:20px;border-top:1px solid #ddd;display:none;">
+            <label for="CommentText" style="display:block;margin-bottom:8px;font-weight:500;">Write a comment:</label>
+            <textarea id="CommentText" rows="3" placeholder="Share your thoughts about this sheet music..." style="width:100%;padding:12px;border-radius:8px;border:1px solid #ddd;font-family:inherit;resize:vertical;"></textarea>
+            <div style="display:flex;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap;">
+                <button type="button" onclick="submitComment()" style="padding:10px 25px;background:#007bff;color:white;border:none;border-radius:8px;cursor:pointer;">Post Comment</button>
+                <span style="font-size:0.85rem;color:#999;">Be respectful and constructive</span>
+            </div>
+            <p id="CommentStatus" style="margin-top:10px;font-size:0.9rem;"></p>
+        </div>
+        <div id="CommentNote" style="margin-top:10px;padding:10px;background:#fff3cd;border-radius:8px;border:1px solid #ffc107;display:none;">
+            <span style="color:#856404;">ℹ️ This is a local copy. Comments are saved locally.</span>
+        </div>
+    </section>
+    
+    <!-- Edit Section -->
+    <button type="button" id="ViewerEditToggle" class="hidden-panel" onclick="toggleViewerEditSection()">Show edit panel</button>
+    <section id="ViewerEdit" class="hidden-panel" style="background:#f8f9fa;padding:20px;border-radius:12px;margin-top:20px;"></section>
+</section>
     </div>
 
     <div id="AboutUSContent">

@@ -16,6 +16,434 @@ const SUPABASE_ANON_KEY = 'sb_publishable_r5Ifong7uapdREynXDoWfQ_MFwoF6YG';
 const SUPABASE_STORAGE_BUCKET = 'sheet-music';
 let supabaseClient = null;
 
+// ===== RATING UI FUNCTIONS =====
+function updateRatingUI(item) {
+    const avgDisplay = document.getElementById('AverageRatingDisplay');
+    const countDisplay = document.getElementById('RatingCountDisplay');
+    const starDisplay = document.getElementById('StarDisplay');
+    const userRatingDisplay = document.getElementById('UserRatingDisplay');
+    const ratingForm = document.getElementById('RatingForm');
+    const ratingNote = document.getElementById('RatingNote');
+    const removeBtn = document.getElementById('RemoveRatingBtn');
+    const status = document.getElementById('RatingStatus');
+    
+    // Clear status
+    if (status) status.innerText = '';
+    
+    // Check if local fallback
+    if (item.isLocalFallback || item.isStorageOnly) {
+        ratingNote.style.display = 'block';
+        ratingForm.style.display = 'none';
+        
+        // Show local ratings if any
+        if (item.ratings && item.ratings.length > 0) {
+            const avg = item.ratings.reduce((sum, r) => sum + r.value, 0) / item.ratings.length;
+            avgDisplay.innerText = avg.toFixed(1);
+            countDisplay.innerText = `(${item.ratings.length} ratings - local)`;
+            updateStarDisplay(starDisplay, avg);
+        } else {
+            avgDisplay.innerText = '--';
+            countDisplay.innerText = '(0 ratings)';
+            starDisplay.innerText = '☆☆☆☆☆';
+        }
+        return;
+    }
+    
+    // Hide note for real items
+    ratingNote.style.display = 'none';
+    ratingForm.style.display = 'block';
+    
+    // Update average rating
+    if (item.average_rating > 0) {
+        avgDisplay.innerText = item.average_rating.toFixed(1);
+        countDisplay.innerText = `(${item.rating_count || 0} ratings)`;
+        updateStarDisplay(starDisplay, item.average_rating);
+    } else {
+        avgDisplay.innerText = '--';
+        countDisplay.innerText = '(0 ratings)';
+        starDisplay.innerText = '☆☆☆☆☆';
+    }
+    
+    // Check if user already rated
+    if (isUserLoggedIn && item.ratings) {
+        const userRating = item.ratings.find(r => r.user_id === currentUserData.id || r.user === currentUserData.username);
+        if (userRating) {
+            userRatingDisplay.innerText = `Your rating: ${userRating.value} ⭐`;
+            removeBtn.style.display = 'inline-block';
+            // Preselect the user's rating in the dropdown
+            const select = document.getElementById('RatingValue');
+            if (select) select.value = userRating.value;
+        } else {
+            userRatingDisplay.innerText = '';
+            removeBtn.style.display = 'none';
+        }
+    } else {
+        userRatingDisplay.innerText = '';
+        removeBtn.style.display = 'none';
+    }
+}
+
+function updateStarDisplay(element, rating) {
+    const fullStars = Math.floor(rating);
+    const hasHalfStar = rating % 1 >= 0.5;
+    let stars = '';
+    for (let i = 0; i < fullStars; i++) {
+        stars += '★';
+    }
+    if (hasHalfStar) {
+        stars += '★'; // Half star
+    }
+    const emptyStars = 5 - Math.ceil(rating);
+    for (let i = 0; i < emptyStars; i++) {
+        stars += '☆';
+    }
+    // Ensure we always show 5 stars
+    while (stars.length < 5) {
+        stars += '☆';
+    }
+    element.innerText = stars;
+}
+
+// ===== REMOVE RATING FUNCTION =====
+async function removeRating() {
+    if (!isUserLoggedIn) {
+        alert("Please log in to remove your rating.");
+        return;
+    }
+    
+    if (currentSheetMusicItem?.isLocalFallback) {
+        // Remove local rating
+        const items = getSheetMusicLibrary();
+        const item = items.find(i => i.id === currentSheetMusicId);
+        if (item) {
+            item.ratings = item.ratings.filter(r => r.user !== currentUserData.username);
+            if (item.ratings.length > 0) {
+                const sum = item.ratings.reduce((acc, r) => acc + r.value, 0);
+                item.average_rating = sum / item.ratings.length;
+                item.rating_count = item.ratings.length;
+            } else {
+                item.average_rating = 0;
+                item.rating_count = 0;
+            }
+            saveSheetMusicLibrary(items);
+            const updatedItem = items.find(i => i.id === currentSheetMusicId);
+            renderSheetMusicViewer(updatedItem);
+            alert("Rating removed locally!");
+        }
+        return;
+    }
+    
+    // For real items, we need to find the rating ID and delete it
+    try {
+        // Get user's rating
+        const ratingsData = await getRatings(currentSheetMusicId);
+        const userRating = ratingsData?.ratings?.find(r => r.user_id === currentUserData.id);
+        if (userRating && userRating.id) {
+            await deleteRating(userRating.id);
+            const item = await fetchSheetWithDetails(currentSheetMusicId);
+            if (item) {
+                renderSheetMusicViewer(item);
+            }
+            alert("Rating removed successfully!");
+        } else {
+            alert("No rating found to remove.");
+        }
+    } catch (error) {
+        console.error('Remove rating failed:', error);
+        alert(`Could not remove rating: ${error.message}`);
+    }
+}
+
+// ===== UPDATE COMMENTS UI =====
+function updateCommentsUI(item) {
+    const commentsList = document.getElementById('CommentsList');
+    const commentCount = document.getElementById('CommentCount');
+    const commentForm = document.getElementById('CommentForm');
+    const commentNote = document.getElementById('CommentNote');
+    const status = document.getElementById('CommentStatus');
+    
+    // Clear status
+    if (status) status.innerText = '';
+    
+    // Update count
+    if (commentCount) {
+        commentCount.innerText = item.comments?.length || 0;
+    }
+    
+    // Check if local fallback
+    if (item.isLocalFallback || item.isStorageOnly) {
+        commentNote.style.display = 'block';
+        commentForm.style.display = 'none';
+    } else {
+        commentNote.style.display = 'none';
+        commentForm.style.display = isUserLoggedIn ? 'block' : 'none';
+    }
+    
+    // Render comments
+    if (commentsList) {
+        if (!item.comments || item.comments.length === 0) {
+            commentsList.innerHTML = '<p style="color:#666;padding:20px;text-align:center;background:white;border-radius:8px;">No comments yet. Be the first to comment!</p>';
+            return;
+        }
+        
+        commentsList.innerHTML = '';
+        // Show newest comments first
+        const sortedComments = [...item.comments].reverse();
+        sortedComments.forEach(comment => {
+            const div = document.createElement('div');
+            div.className = 'comment-item';
+            
+            const header = document.createElement('div');
+            header.className = 'comment-header';
+            
+            const userSpan = document.createElement('span');
+            userSpan.className = 'comment-user';
+            userSpan.innerText = comment.user || 'Unknown';
+            
+            const dateSpan = document.createElement('span');
+            dateSpan.className = 'comment-date';
+            dateSpan.innerText = new Date(comment.date).toLocaleString();
+            
+            header.appendChild(userSpan);
+            
+            // Add local badge
+            if (comment.isLocal) {
+                const badge = document.createElement('span');
+                badge.className = 'comment-local-badge';
+                badge.innerText = 'local';
+                header.appendChild(badge);
+            }
+            
+            header.appendChild(dateSpan);
+            
+            const textDiv = document.createElement('div');
+            textDiv.className = 'comment-text';
+            textDiv.innerText = comment.text;
+            
+            div.appendChild(header);
+            div.appendChild(textDiv);
+            
+            // Add delete button for own comments
+            if (isUserLoggedIn && 
+                (comment.user_id === currentUserData.id || 
+                 comment.user === currentUserData.username || 
+                 comment.isLocal)) {
+                const actions = document.createElement('div');
+                actions.className = 'comment-actions';
+                const deleteBtn = document.createElement('button');
+                deleteBtn.type = 'button';
+                deleteBtn.innerText = 'Delete';
+                deleteBtn.onclick = () => deleteCommentHandler(comment.id, comment.isLocal);
+                actions.appendChild(deleteBtn);
+                div.appendChild(actions);
+            }
+            
+            commentsList.appendChild(div);
+        });
+    }
+}
+
+// ===== UPDATED DELETE COMMENT HANDLER =====
+async function deleteCommentHandler(commentId, isLocal = false) {
+    if (!confirm("Delete this comment?")) return;
+    
+    if (isLocal) {
+        // Delete local comment
+        const items = getSheetMusicLibrary();
+        const item = items.find(i => i.id === currentSheetMusicId);
+        if (item) {
+            item.comments = item.comments.filter(c => c.id !== commentId);
+            saveSheetMusicLibrary(items);
+            const updatedItem = items.find(i => i.id === currentSheetMusicId);
+            renderSheetMusicViewer(updatedItem);
+            alert("Comment deleted locally!");
+        }
+        return;
+    }
+    
+    try {
+        await deleteComment(commentId);
+        const item = await fetchSheetWithDetails(currentSheetMusicId);
+        if (item) {
+            renderSheetMusicViewer(item);
+        }
+        alert("Comment deleted!");
+    } catch (error) {
+        console.error('Delete failed:', error);
+        alert(`Could not delete comment: ${error.message}`);
+    }
+}
+
+// ===== UPDATED SUBMIT COMMENT =====
+async function submitComment() {
+    if (!isUserLoggedIn) {
+        alert("Log in to comment.");
+        return;
+    }
+    
+    const commentText = document.getElementById("CommentText")?.value?.trim() || "";
+    if (!commentText) {
+        const status = document.getElementById('CommentStatus');
+        if (status) {
+            status.innerText = 'Please enter a comment.';
+            status.style.color = '#dc3545';
+        }
+        return;
+    }
+    
+    const status = document.getElementById('CommentStatus');
+    if (status) {
+        status.innerText = 'Posting comment...';
+        status.style.color = '#007bff';
+    }
+    
+    // Check if it's a local fallback item
+    if (currentSheetMusicItem?.isLocalFallback) {
+        // Save comment locally
+        const items = getSheetMusicLibrary();
+        const item = items.find(i => i.id === currentSheetMusicId);
+        if (item) {
+            if (!item.comments) item.comments = [];
+            const newComment = {
+                id: Date.now().toString(),
+                user: currentUserData.username || 'You',
+                text: commentText,
+                date: new Date().toISOString(),
+                isLocal: true,
+                user_id: currentUserData.id
+            };
+            item.comments.push(newComment);
+            saveSheetMusicLibrary(items);
+            const updatedItem = items.find(i => i.id === currentSheetMusicId);
+            renderSheetMusicViewer(updatedItem);
+            document.getElementById("CommentText").value = "";
+            if (status) {
+                status.innerText = 'Comment saved locally!';
+                status.style.color = '#28a745';
+            }
+            setTimeout(() => {
+                if (status) status.innerText = '';
+            }, 3000);
+        }
+        return;
+    }
+    
+    try {
+        const result = await addComment(currentSheetMusicId, currentUserData.id, commentText);
+        if (result?.error) {
+            throw new Error(result.error);
+        }
+        const item = await fetchSheetWithDetails(currentSheetMusicId);
+        if (item) {
+            renderSheetMusicViewer(item);
+        }
+        document.getElementById("CommentText").value = "";
+        if (status) {
+            status.innerText = 'Comment posted successfully!';
+            status.style.color = '#28a745';
+        }
+        setTimeout(() => {
+            if (status) status.innerText = '';
+        }, 3000);
+    } catch (error) {
+        console.error('Comment failed:', error);
+        if (status) {
+            status.innerText = `Could not submit comment: ${error.message}`;
+            status.style.color = '#dc3545';
+        }
+    }
+}
+
+// ===== UPDATED SUBMIT RATING =====
+async function submitRating() {
+    if (!isUserLoggedIn) {
+        alert("Log in to rate.");
+        return;
+    }
+    
+    const ratingSelect = document.getElementById("RatingValue");
+    const ratingValue = ratingSelect ? parseInt(ratingSelect.value, 10) : 0;
+    if (!ratingValue || ratingValue < 1 || ratingValue > 5) {
+        const status = document.getElementById('RatingStatus');
+        if (status) {
+            status.innerText = 'Please select a valid rating.';
+            status.style.color = '#dc3545';
+        }
+        return;
+    }
+    
+    const status = document.getElementById('RatingStatus');
+    if (status) {
+        status.innerText = 'Submitting rating...';
+        status.style.color = '#007bff';
+    }
+    
+    // Check if it's a local fallback item
+    if (currentSheetMusicItem?.isLocalFallback) {
+        // Save rating locally
+        const items = getSheetMusicLibrary();
+        const item = items.find(i => i.id === currentSheetMusicId);
+        if (item) {
+            if (!item.ratings) item.ratings = [];
+            // Check if user already rated
+            const existingRating = item.ratings.find(r => r.user === currentUserData.username);
+            if (existingRating) {
+                existingRating.value = ratingValue;
+                existingRating.date = new Date().toISOString();
+            } else {
+                item.ratings.push({
+                    id: Date.now().toString(),
+                    user: currentUserData.username || 'You',
+                    value: ratingValue,
+                    date: new Date().toISOString(),
+                    isLocal: true,
+                    user_id: currentUserData.id
+                });
+            }
+            // Update average
+            const sum = item.ratings.reduce((acc, r) => acc + r.value, 0);
+            item.average_rating = sum / item.ratings.length;
+            item.rating_count = item.ratings.length;
+            
+            saveSheetMusicLibrary(items);
+            const updatedItem = items.find(i => i.id === currentSheetMusicId);
+            renderSheetMusicViewer(updatedItem);
+            if (status) {
+                status.innerText = 'Rating saved locally!';
+                status.style.color = '#28a745';
+            }
+            setTimeout(() => {
+                if (status) status.innerText = '';
+            }, 3000);
+        }
+        return;
+    }
+    
+    try {
+        const result = await addRating(currentSheetMusicId, currentUserData.id, ratingValue);
+        if (result?.error) {
+            throw new Error(result.error);
+        }
+        const item = await fetchSheetWithDetails(currentSheetMusicId);
+        if (item) {
+            renderSheetMusicViewer(item);
+        }
+        if (status) {
+            status.innerText = 'Rating submitted successfully!';
+            status.style.color = '#28a745';
+        }
+        setTimeout(() => {
+            if (status) status.innerText = '';
+        }, 3000);
+    } catch (error) {
+        console.error('Rating failed:', error);
+        if (status) {
+            status.innerText = `Could not submit rating: ${error.message}`;
+            status.style.color = '#dc3545';
+        }
+    }
+}
+
 function initSupabaseClient() {
     if (typeof supabase !== 'undefined' && supabase?.createClient) {
         supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
