@@ -50,13 +50,19 @@ function checkIsDeveloper(userData) {
 // ===== SUPABASE AUTH FUNCTIONS =====
 async function signUp(email, password) {
     if (!supabaseClient) {
+        console.error('Supabase client not initialized');
         throw new Error('Supabase client is not initialized');
     }
     try {
+        console.log('Calling Supabase auth.signUp with:', email);
         const { data, error } = await supabaseClient.auth.signUp({
             email,
             password,
+            options: {
+                emailRedirectTo: window.location.origin // Redirect after email confirmation
+            }
         });
+        console.log('Supabase signUp response:', { data, error });
         return { data, error };
     } catch (error) {
         console.error('Sign up error:', error);
@@ -838,6 +844,7 @@ async function submitReg() {
     console.log('Username:', username);
     console.log('Email:', newEmail);
 
+    // Validation
     if (!username || !newEmail || !newPassword || !confirmPassword) {
         if (status) status.innerText = "Please complete all registration fields.";
         return;
@@ -858,7 +865,7 @@ async function submitReg() {
         return;
     }
 
-    // Check localStorage
+    // Check if username already exists in localStorage
     console.log('Checking localStorage for existing users...');
     const existingUser = findUser(username);
     if (existingUser) {
@@ -867,6 +874,7 @@ async function submitReg() {
         return;
     }
 
+    // Check if email already exists in localStorage
     const users = getSavedUsers();
     const existingEmail = users.find(u => u.email === newEmail);
     if (existingEmail) {
@@ -894,6 +902,7 @@ async function submitReg() {
 
         const user = data?.user;
         if (!user) {
+            // User created but email confirmation is required
             if (status) status.innerText = "Registration successful! Please check your email to verify your account.";
             if (registerFormHTML) registerFormHTML.style.display = "none";
             if (loginFormHTML) loginFormHTML.style.display = "block";
@@ -902,10 +911,90 @@ async function submitReg() {
 
         console.log('User registered successfully:', user);
 
-        // ... rest of the registration code
+        // Check if this user should be a developer (first user)
+        const allUsers = getSavedUsers();
+        const existingDev = allUsers.find(u => u.isDev === true);
+        const shouldBeDev = allUsers.length === 0 && !existingDev;
+
+        // Create user object for localStorage
+        const savedUser = {
+            id: user.id,
+            username: username,
+            email: newEmail,
+            password: newPassword, // Store for local session
+            ip: await retrieveIP(),
+            lastLogin: new Date().toISOString(),
+            banned: false,
+            notifications: [],
+            messages: [],
+            avatar: "Reference/profiledefault.png",
+            isDev: shouldBeDev
+        };
+        
+        // Save to localStorage
+        saveUserCredentials(savedUser);
+        console.log('User saved to localStorage:', savedUser);
+
+        // Try to save user stats to Supabase (optional - don't fail if it doesn't work)
+        try {
+            console.log('Saving user stats to backend...');
+            const statsResponse = await fetch(`${API_BASE_URL}/users/${user.id}/stats`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    total_sheets: 0,
+                    total_ratings: 0,
+                    total_comments: 0,
+                    isDev: shouldBeDev
+                })
+            });
+            console.log('Stats response:', statsResponse);
+        } catch (statsError) {
+            console.warn('Could not save user stats (backend may not be running):', statsError);
+            // Don't fail the registration if stats can't be saved
+        }
+
+        // Update status message
+        if (status) {
+            status.innerText = shouldBeDev ? 
+                "Registration successful! You are the first user and have been granted Developer status." : 
+                "Registration successful! You are now logged in.";
+            status.style.color = "green";
+        }
+        
+        // Show alert
+        if (shouldBeDev) {
+            alert("Welcome! You are the first user and have been granted Developer permissions.");
+        } else {
+            alert("Registration successful! Welcome, " + username + "!");
+        }
+        
+        // Log the user in
+        UserLoggedIn(savedUser);
+        
+        // Hide registration form
+        if (loginFormHTML) loginFormHTML.style.display = "none";
+        if (registerFormHTML) registerFormHTML.style.display = "none";
+        
+        // Clear form fields
+        document.getElementById("newUsername").value = "";
+        document.getElementById("newEmail").value = "";
+        document.getElementById("newPassword").value = "";
+        document.getElementById("confirmPassword").value = "";
+        
+        // Refresh the UI
+        renderHome();
+        updateAuthNav();
+        updateDevNav();
+        
+        console.log('Registration completed successfully!');
+        
     } catch (error) {
         console.error('Registration error:', error);
-        if (status) status.innerText = error.message || "Registration failed. Please try again.";
+        if (status) {
+            status.innerText = error.message || "Registration failed. Please try again.";
+            status.style.color = "red";
+        }
     }
 }
 
@@ -963,6 +1052,7 @@ function loadUserSession() {
 }
 
 function UserLoggedIn(userData) {
+    console.log('UserLoggedIn called with:', userData);
     isUserLoggedIn = true;
     currentUserData = userData || currentUserData || getSavedUser() || { 
         username: "Guest", 
@@ -972,6 +1062,7 @@ function UserLoggedIn(userData) {
         isDev: false
     };
     isDeveloper = checkIsDeveloper(currentUserData);
+    console.log('isDeveloper:', isDeveloper);
     setProfileVisibility(true);
     updateAuthNav();
     updateDevNav();
