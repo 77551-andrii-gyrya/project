@@ -2837,6 +2837,95 @@ function renderSheetMusicViewer(item) {
             }
         }
     }
+
+    // FORCE SHOW SECTIONS
+    const ratingSection = document.getElementById('ViewerRating');
+    const commentsSection = document.getElementById('ViewerComments');
+    
+    if (ratingSection) {
+        ratingSection.style.display = 'block !important';
+        ratingSection.style.visibility = 'visible';
+        ratingSection.style.opacity = '1';
+        console.log('Rating section shown');
+    } else {
+        console.error('Rating section NOT FOUND!');
+        // Create it dynamically
+        createRatingSection();
+    }
+    
+    if (commentsSection) {
+        commentsSection.style.display = 'block !important';
+        commentsSection.style.visibility = 'visible';
+        commentsSection.style.opacity = '1';
+        console.log('Comments section shown');
+    } else {
+        console.error('Comments section NOT FOUND!');
+        // Create it dynamically
+        createCommentsSection();
+    }
+}
+
+// Dynamic creation functions
+function createRatingSection() {
+    const container = document.getElementById('SheetMusicViewer');
+    if (!container) return;
+    
+    const html = `
+        <section id="ViewerRating" style="background:#f8f9fa;padding:20px;border-radius:12px;margin-top:20px;border:3px solid red;">
+            <h3>⭐ Rating</h3>
+            <div id="RatingDisplay">
+                <div style="display:flex;align-items:center;gap:15px;flex-wrap:wrap;">
+                    <span style="font-size:2rem;font-weight:bold;color:#203547;" id="AverageRatingDisplay">--</span>
+                    <span style="color:#666;" id="RatingCountDisplay">(0 ratings)</span>
+                    <div id="StarDisplay" style="font-size:1.8rem;color:#ffc107;">☆☆☆☆☆</div>
+                </div>
+            </div>
+            <div id="UserRatingDisplay" style="margin-top:10px;color:#666;font-size:0.95rem;"></div>
+            <div id="RatingForm" style="margin-top:15px;padding-top:15px;border-top:1px solid #dee2e6;">
+                <label for="RatingValue" style="display:block;margin-bottom:8px;font-weight:500;">Your rating:</label>
+                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                    <select id="RatingValue" style="padding:10px 15px;border-radius:8px;border:1px solid #ddd;font-size:1rem;min-width:200px;">
+                        <option value="1">⭐ 1 - Poor</option>
+                        <option value="2">⭐⭐ 2 - Fair</option>
+                        <option value="3">⭐⭐⭐ 3 - Good</option>
+                        <option value="4">⭐⭐⭐⭐ 4 - Very Good</option>
+                        <option value="5">⭐⭐⭐⭐⭐ 5 - Excellent</option>
+                    </select>
+                    <button onclick="submitRating()" style="padding:10px 25px;background:#28a745;color:white;border:none;border-radius:8px;cursor:pointer;">Submit Rating</button>
+                    <button onclick="removeRating()" id="RemoveRatingBtn" style="padding:10px 25px;background:#dc3545;color:white;border:none;border-radius:8px;cursor:pointer;display:none;">Remove My Rating</button>
+                </div>
+                <p id="RatingStatus" style="margin-top:10px;font-size:0.9rem;color:#28a745;"></p>
+            </div>
+            <div id="RatingNote" style="display:none;">Local copy</div>
+        </section>
+    `;
+    container.insertAdjacentHTML('beforeend', html);
+    console.log('Rating section created dynamically');
+}
+
+function createCommentsSection() {
+    const container = document.getElementById('SheetMusicViewer');
+    if (!container) return;
+    
+    const html = `
+        <section id="ViewerComments" style="background:#f8f9fa;padding:20px;border-radius:12px;margin-top:20px;border:3px solid blue;">
+            <h3>💬 Comments (<span id="CommentCount">0</span>)</h3>
+            <div id="CommentsList" style="margin-top:15px;max-height:400px;overflow-y:auto;">
+                <p style="color:#666;padding:20px;text-align:center;background:white;border-radius:8px;">No comments yet.</p>
+            </div>
+            <div id="CommentForm" style="margin-top:20px;padding-top:20px;border-top:1px solid #dee2e6;">
+                <label for="CommentText" style="display:block;margin-bottom:8px;font-weight:500;">Write a comment:</label>
+                <textarea id="CommentText" rows="3" placeholder="Share your thoughts..." style="width:100%;padding:12px;border-radius:8px;border:1px solid #ddd;font-family:inherit;resize:vertical;font-size:1rem;"></textarea>
+                <div style="display:flex;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap;">
+                    <button onclick="submitComment()" style="padding:10px 25px;background:#007bff;color:white;border:none;border-radius:8px;cursor:pointer;">Post Comment</button>
+                </div>
+                <p id="CommentStatus" style="margin-top:10px;font-size:0.9rem;color:#28a745;"></p>
+            </div>
+            <div id="CommentNote" style="display:none;">Local copy</div>
+        </section>
+    `;
+    container.insertAdjacentHTML('beforeend', html);
+    console.log('Comments section created dynamically');
 }
 
 // Delete comment handler
