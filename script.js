@@ -2520,19 +2520,208 @@ function closeSheetMusicViewer() {
     renderCatalog();
 }
 
+function updateRatingUI(item) {
+    const avgDisplay = document.getElementById('AverageRatingDisplay');
+    const countDisplay = document.getElementById('RatingCountDisplay');
+    const starDisplay = document.getElementById('StarDisplay');
+    const userRatingDisplay = document.getElementById('UserRatingDisplay');
+    const ratingForm = document.getElementById('RatingForm');
+    const ratingNote = document.getElementById('RatingNote');
+    const removeBtn = document.getElementById('RemoveRatingBtn');
+    const status = document.getElementById('RatingStatus');
+    
+    // Clear status
+    if (status) status.innerText = '';
+    
+    // Check if elements exist
+    if (!avgDisplay || !countDisplay || !starDisplay) {
+        console.warn('Rating UI elements not found');
+        return;
+    }
+    
+    // Check if local fallback
+    if (item.isLocalFallback || item.isStorageOnly) {
+        if (ratingNote) ratingNote.style.display = 'block';
+        if (ratingForm) ratingForm.style.display = 'none';
+        
+        // Show local ratings if any
+        if (item.ratings && item.ratings.length > 0) {
+            const avg = item.ratings.reduce((sum, r) => sum + r.value, 0) / item.ratings.length;
+            avgDisplay.innerText = avg.toFixed(1);
+            countDisplay.innerText = `(${item.ratings.length} ratings - local)`;
+            updateStarDisplay(starDisplay, avg);
+        } else {
+            avgDisplay.innerText = '--';
+            countDisplay.innerText = '(0 ratings)';
+            starDisplay.innerText = '☆☆☆☆☆';
+        }
+        return;
+    }
+    
+    // Hide note for real items
+    if (ratingNote) ratingNote.style.display = 'none';
+    if (ratingForm) ratingForm.style.display = 'block';
+    
+    // Update average rating
+    if (item.average_rating > 0) {
+        avgDisplay.innerText = parseFloat(item.average_rating).toFixed(1);
+        countDisplay.innerText = `(${item.rating_count || 0} ratings)`;
+        updateStarDisplay(starDisplay, item.average_rating);
+    } else {
+        avgDisplay.innerText = '--';
+        countDisplay.innerText = '(0 ratings)';
+        starDisplay.innerText = '☆☆☆☆☆';
+    }
+    
+    // Check if user already rated
+    if (isUserLoggedIn && item.ratings && userRatingDisplay) {
+        const userRating = item.ratings.find(r => r.user_id === currentUserData.id || r.user === currentUserData.username);
+        if (userRating) {
+            userRatingDisplay.innerText = `Your rating: ${userRating.value} ⭐`;
+            if (removeBtn) removeBtn.style.display = 'inline-block';
+            // Preselect the user's rating in the dropdown
+            const select = document.getElementById('RatingValue');
+            if (select) select.value = userRating.value;
+        } else {
+            userRatingDisplay.innerText = '';
+            if (removeBtn) removeBtn.style.display = 'none';
+        }
+    } else if (userRatingDisplay) {
+        userRatingDisplay.innerText = '';
+        if (removeBtn) removeBtn.style.display = 'none';
+    }
+}
+
+function updateStarDisplay(element, rating) {
+    if (!element) return;
+    const fullStars = Math.floor(rating);
+    const hasHalfStar = rating % 1 >= 0.5;
+    let stars = '';
+    for (let i = 0; i < fullStars; i++) {
+        stars += '★';
+    }
+    if (hasHalfStar) {
+        stars += '☆';
+    }
+    const emptyStars = 5 - Math.ceil(rating);
+    for (let i = 0; i < emptyStars; i++) {
+        stars += '☆';
+    }
+    // Ensure we always show 5 stars
+    while (stars.length < 5) {
+        stars += '☆';
+    }
+    element.innerText = stars;
+}
+
+function updateCommentsUI(item) {
+    const commentsList = document.getElementById('CommentsList');
+    const commentCount = document.getElementById('CommentCount');
+    const commentForm = document.getElementById('CommentForm');
+    const commentNote = document.getElementById('CommentNote');
+    const status = document.getElementById('CommentStatus');
+    
+    // Clear status
+    if (status) status.innerText = '';
+    
+    // Check if elements exist
+    if (!commentsList) {
+        console.warn('Comments list element not found');
+        return;
+    }
+    
+    // Update count
+    if (commentCount) {
+        commentCount.innerText = item.comments?.length || 0;
+    }
+    
+    // Check if local fallback
+    if (item.isLocalFallback || item.isStorageOnly) {
+        if (commentNote) commentNote.style.display = 'block';
+        if (commentForm) commentForm.style.display = 'none';
+    } else {
+        if (commentNote) commentNote.style.display = 'none';
+        if (commentForm) commentForm.style.display = isUserLoggedIn ? 'block' : 'none';
+    }
+    
+    // Render comments
+    if (!item.comments || item.comments.length === 0) {
+        commentsList.innerHTML = '<p style="color:#666;padding:20px;text-align:center;background:white;border-radius:8px;">No comments yet. Be the first to comment!</p>';
+        return;
+    }
+    
+    commentsList.innerHTML = '';
+    // Show newest comments first
+    const sortedComments = [...item.comments].reverse();
+    sortedComments.forEach(comment => {
+        const div = document.createElement('div');
+        div.className = 'comment-item';
+        
+        const header = document.createElement('div');
+        header.className = 'comment-header';
+        
+        const userSpan = document.createElement('span');
+        userSpan.className = 'comment-user';
+        userSpan.innerText = comment.user || 'Unknown';
+        
+        const dateSpan = document.createElement('span');
+        dateSpan.className = 'comment-date';
+        dateSpan.innerText = comment.date ? new Date(comment.date).toLocaleString() : 'Unknown';
+        
+        header.appendChild(userSpan);
+        
+        // Add local badge
+        if (comment.isLocal) {
+            const badge = document.createElement('span');
+            badge.className = 'comment-local-badge';
+            badge.innerText = 'local';
+            header.appendChild(badge);
+        }
+        
+        header.appendChild(dateSpan);
+        
+        const textDiv = document.createElement('div');
+        textDiv.className = 'comment-text';
+        textDiv.innerText = comment.text || '';
+        
+        div.appendChild(header);
+        div.appendChild(textDiv);
+        
+        // Add delete button for own comments
+        if (isUserLoggedIn && 
+            (comment.user_id === currentUserData?.id || 
+             comment.user === currentUserData?.username || 
+             comment.isLocal)) {
+            const actions = document.createElement('div');
+            actions.className = 'comment-actions';
+            const deleteBtn = document.createElement('button');
+            deleteBtn.type = 'button';
+            deleteBtn.innerText = 'Delete';
+            deleteBtn.onclick = () => deleteCommentHandler(comment.id, comment.isLocal);
+            actions.appendChild(deleteBtn);
+            div.appendChild(actions);
+        }
+        
+        commentsList.appendChild(div);
+    });
+}
+
 function renderSheetMusicViewer(item) {
     console.log('Rendering sheet viewer for item:', item);
     
+    // Title
     const titleEl = document.getElementById("ViewerTitle");
-    if (titleEl) titleEl.innerText = item.title;
+    if (titleEl) titleEl.innerText = item.title || 'Untitled';
     
+    // Meta info
     const subtitleText = item.subtitle ? ` — ${escapeHtml(item.subtitle)}` : "";
-    const uploaderButton = `<button type="button" class="uploader-link" onclick="showOtherUserProfile('${encodeURIComponent(item.uploadedBy)}', true)">${escapeHtml(item.uploadedBy)}</button>`;
+    const uploaderButton = `<button type="button" class="uploader-link" onclick="showOtherUserProfile('${encodeURIComponent(item.uploadedBy || '')}', true)">${escapeHtml(item.uploadedBy || 'Unknown')}</button>`;
     const metaEl = document.getElementById("ViewerMeta");
     if (metaEl) {
-        metaEl.innerHTML = `${escapeHtml(item.composer)}${subtitleText} | Genre: ${escapeHtml(item.genre || "Unknown")} | Uploaded by: ${uploaderButton} | Uploaded: ${new Date(item.uploadDate).toLocaleString()}`;
+        metaEl.innerHTML = `${escapeHtml(item.composer || 'Unknown Composer')}${subtitleText} | Genre: ${escapeHtml(item.genre || "Unknown")} | Uploaded by: ${uploaderButton} | Uploaded: ${item.uploadDate ? new Date(item.uploadDate).toLocaleString() : 'Unknown'}`;
     }
     
+    // PDF Viewer
     const pdfEl = document.getElementById("ViewerPdf");
     if (pdfEl) {
         const pdfSrc = item.file_url || item.pdfData || '';
@@ -2540,199 +2729,68 @@ function renderSheetMusicViewer(item) {
         pdfEl.src = pdfSrc;
     }
     
+    // Description
     const descriptionHtml = item.description ? `<p><strong>Description:</strong> ${escapeHtml(item.description)}</p>` : "";
     const descContainer = document.getElementById("ViewerDescription");
     if (descContainer) {
         descContainer.innerHTML = descriptionHtml;
     }
-
-    // ===== COMMENTS SECTION =====
-    const commentsSection = document.getElementById("ViewerComments");
-    const commentsHtml = document.createElement("div");
-    commentsHtml.innerHTML = `<h3>Comments (${item.comments?.length || 0})</h3>`;
-    const commentsList = document.createElement("div");
     
-    if (item.comments && item.comments.length > 0) {
-        item.comments.slice().reverse().forEach(comment => {
-            const div = document.createElement("div");
-            div.style.borderBottom = "1px solid #eee";
-            div.style.padding = "10px 0";
-            div.style.marginBottom = "5px";
-            
-            const userSpan = document.createElement("strong");
-            userSpan.innerText = comment.user || 'Unknown';
-            userSpan.style.color = "#203547";
-            
-            const dateSpan = document.createElement("span");
-            dateSpan.style.color = "#999";
-            dateSpan.style.fontSize = "0.8rem";
-            dateSpan.style.marginLeft = "10px";
-            dateSpan.innerText = new Date(comment.date).toLocaleString();
-            
-            const textSpan = document.createElement("div");
-            textSpan.innerText = comment.text;
-            textSpan.style.marginTop = "5px";
-            
-            // Delete button for own comments
-            if (isUserLoggedIn && comment.user_id === currentUserData?.id && !comment.isLocal) {
-                const deleteBtn = document.createElement("button");
-                deleteBtn.type = "button";
-                deleteBtn.innerText = "Delete";
-                deleteBtn.style.fontSize = "0.7rem";
-                deleteBtn.style.padding = "2px 8px";
-                deleteBtn.style.marginLeft = "10px";
-                deleteBtn.style.backgroundColor = "#dc3545";
-                deleteBtn.onclick = () => deleteCommentHandler(comment.id);
-                div.appendChild(deleteBtn);
-            }
-            
-            // Local indicator
-            if (comment.isLocal) {
-                const localSpan = document.createElement("span");
-                localSpan.innerText = " (local)";
-                localSpan.style.color = "#ffc107";
-                localSpan.style.fontSize = "0.7rem";
-                div.appendChild(localSpan);
-            }
-            
-            div.appendChild(userSpan);
-            div.appendChild(dateSpan);
-            div.appendChild(textSpan);
-            commentsList.appendChild(div);
-        });
-        commentsHtml.appendChild(commentsList);
-    } else {
-        const emptyP = document.createElement("p");
-        emptyP.style.color = "#666";
-        emptyP.innerText = "No comments yet. Be the first to comment!";
-        commentsHtml.appendChild(emptyP);
-    }
+    // ===== UPDATE RATING UI =====
+    updateRatingUI(item);
     
-    // Add comment form
-    if (isUserLoggedIn && !item.isLocalFallback) {
-        const commentBox = document.createElement("div");
-        commentBox.style.marginTop = "15px";
-        commentBox.style.padding = "15px";
-        commentBox.style.backgroundColor = "#f8f9fa";
-        commentBox.style.borderRadius = "8px";
-        commentBox.innerHTML = `
-            <textarea id="CommentText" rows="3" placeholder="Write your comment..." style="width:100%;padding:10px;border-radius:8px;border:1px solid #ddd;"></textarea>
-            <br>
-            <button type="button" onclick="submitComment()" style="margin-top:10px;">Add Comment</button>
-        `;
-        commentsHtml.appendChild(commentBox);
-    } else if (item.isLocalFallback) {
-        const note = document.createElement("p");
-        note.style.color = "#856404";
-        note.style.padding = "10px";
-        note.style.backgroundColor = "#fff3cd";
-        note.style.borderRadius = "8px";
-        note.style.border = "1px solid #ffc107";
-        note.innerText = "ℹ️ This is a local copy. Comments are saved locally.";
-        commentsHtml.appendChild(note);
-    }
+    // ===== UPDATE COMMENTS UI =====
+    updateCommentsUI(item);
     
-    if (commentsSection) {
-        commentsSection.innerHTML = "";
-        commentsSection.appendChild(commentsHtml);
-    }
-
-    // ===== RATINGS SECTION =====
-    const ratingSection = document.getElementById("ViewerRating");
-    const averageRating = item.average_rating 
-        ? parseFloat(item.average_rating).toFixed(1) 
-        : "Not rated yet";
-    const ratingCount = item.rating_count || 0;
-    
-    let ratingHtml = `<h3>Rating</h3>`;
-    ratingHtml += `<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">`;
-    ratingHtml += `<span style="font-size:2rem;font-weight:bold;">${averageRating}</span>`;
-    ratingHtml += `<span style="color:#666;">(${ratingCount} ratings)</span>`;
-    ratingHtml += `</div>`;
-    
-    // Show star ratings
-    if (item.average_rating > 0) {
-        const fullStars = Math.floor(item.average_rating);
-        const hasHalfStar = item.average_rating % 1 >= 0.5;
-        ratingHtml += `<div style="font-size:1.5rem;color:#ffc107;">`;
-        for (let i = 0; i < fullStars; i++) {
-            ratingHtml += `★`;
-        }
-        if (hasHalfStar) {
-            ratingHtml += `☆`;
-        }
-        ratingHtml += `</div>`;
-    }
-    
-    // User's current rating
-    if (isUserLoggedIn && item.ratings) {
-        const userRating = item.ratings.find(r => r.user_id === currentUserData.id || r.user === currentUserData.username);
-        if (userRating) {
-            ratingHtml += `<p style="color:#666;font-size:0.9rem;">Your rating: <strong>${userRating.value} ★</strong></p>`;
-        }
-    }
-    
-    // Rating form
-    if (isUserLoggedIn && !item.isLocalFallback && !item.isStorageOnly) {
-        ratingHtml += `<div style="margin-top:10px;">`;
-        ratingHtml += `<label for="RatingValue" style="display:block;margin-bottom:5px;">Your rating:</label>`;
-        ratingHtml += `<select id="RatingValue" style="padding:8px;border-radius:8px;border:1px solid #ddd;">`;
-        for (let i = 1; i <= 5; i++) {
-            ratingHtml += `<option value="${i}">${i} ★</option>`;
-        }
-        ratingHtml += `</select>`;
-        ratingHtml += ` <button type="button" onclick="submitRating()" style="margin-left:10px;">Rate</button>`;
-        ratingHtml += `</div>`;
-    } else if (item.isLocalFallback) {
-        const note = document.createElement("p");
-        note.style.color = "#856404";
-        note.style.padding = "10px";
-        note.style.backgroundColor = "#fff3cd";
-        note.style.borderRadius = "8px";
-        note.style.border = "1px solid #ffc107";
-        note.innerText = "ℹ️ This is a local copy. Ratings are saved locally.";
-        ratingHtml += note.outerHTML;
-    }
-    
-    if (ratingSection) ratingSection.innerHTML = ratingHtml;
-
     // ===== EDIT SECTION =====
     const editSection = document.getElementById("ViewerEdit");
     const editButton = document.getElementById("ViewerEditToggle");
     if (isItemOwner(item) && !item.isLocalFallback && !item.isStorageOnly) {
-        if (editButton) editButton.style.display = "inline-block";
+        if (editButton) {
+            editButton.style.display = "inline-block";
+            editButton.innerText = "Show edit panel";
+        }
         if (editSection) {
             editSection.innerHTML = `
                 <h3>Edit your upload</h3>
                 <div>
                     <label for="EditTitle">Title:</label>
-                    <input type="text" id="EditTitle" value="${escapeHtml(item.title)}">
+                    <input type="text" id="EditTitle" value="${escapeHtml(item.title || '')}">
                 </div>
                 <div>
                     <label for="EditSubtitle">Subtitle:</label>
-                    <input type="text" id="EditSubtitle" value="${escapeHtml(item.subtitle || "")}">
+                    <input type="text" id="EditSubtitle" value="${escapeHtml(item.subtitle || '')}">
                 </div>
                 <div>
                     <label for="EditComposer">Composer:</label>
-                    <input type="text" id="EditComposer" value="${escapeHtml(item.composer)}">
+                    <input type="text" id="EditComposer" value="${escapeHtml(item.composer || '')}">
                 </div>
                 <div>
                     <label for="EditGenre">Genre:</label>
-                    <input type="text" id="EditGenre" value="${escapeHtml(item.genre || "")}">
+                    <input type="text" id="EditGenre" value="${escapeHtml(item.genre || '')}">
                 </div>
                 <div>
                     <label for="EditDescription">Description / notes:</label>
-                    <textarea id="EditDescription" rows="3">${escapeHtml(item.description || "")}</textarea>
+                    <textarea id="EditDescription" rows="3">${escapeHtml(item.description || '')}</textarea>
                 </div>
                 <button type="button" onclick="saveSheetMusicChanges()">Save Changes</button>
-                <button type="button" onclick="deleteSheetMusic()">Delete Sheet</button>
+                <button type="button" onclick="deleteSheetMusic()" style="background:#dc3545;">Delete Sheet</button>
             `;
             editSection.classList.add("hidden-panel");
         }
-        if (editButton) editButton.innerText = "Show edit panel";
     } else {
         if (editButton) editButton.style.display = "none";
-        if (editSection) editSection.innerHTML = "";
+        if (editSection) {
+            if (item.isLocalFallback || item.isStorageOnly) {
+                editSection.innerHTML = `
+                    <p style="color:#666;padding:10px;background:#e9ecef;border-radius:8px;">
+                        ℹ️ This is a ${item.isLocalFallback ? 'local copy' : 'storage-only'} item. Edit features are disabled.
+                    </p>
+                `;
+            } else {
+                editSection.innerHTML = '';
+            }
+        }
     }
 }
 
