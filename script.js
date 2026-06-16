@@ -274,7 +274,7 @@ async function deleteCommentHandler(commentId, isLocal = false) {
     }
 }
 
-// ===== UPDATED SUBMIT COMMENT =====
+// ===== SUBMIT COMMENT =====
 async function submitComment() {
     if (!isUserLoggedIn) {
         alert("Log in to comment.");
@@ -283,22 +283,30 @@ async function submitComment() {
     
     const commentText = document.getElementById("CommentText")?.value?.trim() || "";
     if (!commentText) {
-        const status = document.getElementById('CommentStatus');
-        if (status) {
-            status.innerText = 'Please enter a comment.';
-            status.style.color = '#dc3545';
-        }
+        alert("Enter a comment.");
         return;
     }
     
-    const status = document.getElementById('CommentStatus');
-    if (status) {
-        status.innerText = 'Posting comment...';
-        status.style.color = '#007bff';
-    }
-    
-    // Check if it's a local fallback item
-    if (currentSheetMusicItem?.isLocalFallback) {
+    // For real items (not local fallback)
+    if (!currentSheetMusicItem?.isLocalFallback) {
+        try {
+            // This sends to the backend API
+            const result = await addComment(currentSheetMusicId, currentUserData.id, commentText);
+            if (result?.error) {
+                throw new Error(result.error);
+            }
+            // Refresh the sheet data
+            const item = await fetchSheetWithDetails(currentSheetMusicId);
+            if (item) {
+                renderSheetMusicViewer(item);
+            }
+            document.getElementById("CommentText").value = "";
+            alert("Comment added successfully!");
+        } catch (error) {
+            console.error('Comment failed:', error);
+            alert(`Could not submit comment: ${error.message}`);
+        }
+    } else {
         // Save comment locally
         const items = getSheetMusicLibrary();
         const item = items.find(i => i.id === currentSheetMusicId);
@@ -327,34 +335,33 @@ async function submitComment() {
         }
         return;
     }
-    
-    try {
-        const result = await addComment(currentSheetMusicId, currentUserData.id, commentText);
-        if (result?.error) {
-            throw new Error(result.error);
-        }
-        const item = await fetchSheetWithDetails(currentSheetMusicId);
-        if (item) {
-            renderSheetMusicViewer(item);
-        }
-        document.getElementById("CommentText").value = "";
-        if (status) {
-            status.innerText = 'Comment posted successfully!';
-            status.style.color = '#28a745';
-        }
-        setTimeout(() => {
-            if (status) status.innerText = '';
-        }, 3000);
-    } catch (error) {
-        console.error('Comment failed:', error);
-        if (status) {
-            status.innerText = `Could not submit comment: ${error.message}`;
-            status.style.color = '#dc3545';
-        }
-    }
 }
 
-// ===== UPDATED SUBMIT RATING =====
+// ===== UPDATED SUBMIT COMMENT =====
+
+// ===== ADD COMMENT API CALL =====
+async function addComment(sheetId, userId, content) {
+    // This sends the comment to the backend
+    const response = await fetch(`${API_BASE_URL}/sheets/${sheetId}/comments`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            user_id: userId,
+            content: content
+        })
+    });
+    if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || `API error: ${response.status}`);
+    }
+    const data = await response.json();
+    if (data?.error) {
+        throw new Error(data.error);
+    }
+    return data;
+}
+
+// ===== SUBMIT RATING =====
 async function submitRating() {
     if (!isUserLoggedIn) {
         alert("Log in to rate.");
@@ -364,23 +371,30 @@ async function submitRating() {
     const ratingSelect = document.getElementById("RatingValue");
     const ratingValue = ratingSelect ? parseInt(ratingSelect.value, 10) : 0;
     if (!ratingValue || ratingValue < 1 || ratingValue > 5) {
-        const status = document.getElementById('RatingStatus');
-        if (status) {
-            status.innerText = 'Please select a valid rating.';
-            status.style.color = '#dc3545';
-        }
+        alert("Select a valid rating.");
         return;
     }
     
-    const status = document.getElementById('RatingStatus');
-    if (status) {
-        status.innerText = 'Submitting rating...';
-        status.style.color = '#007bff';
-    }
-    
-    // Check if it's a local fallback item
-    if (currentSheetMusicItem?.isLocalFallback) {
-        // Save rating locally
+    // For real items (not local fallback)
+    if (!currentSheetMusicItem?.isLocalFallback) {
+        try {
+            // This sends to the backend API
+            const result = await addRating(currentSheetMusicId, currentUserData.id, ratingValue);
+            if (result?.error) {
+                throw new Error(result.error);
+            }
+            // Refresh the sheet data
+            const item = await fetchSheetWithDetails(currentSheetMusicId);
+            if (item) {
+                renderSheetMusicViewer(item);
+            }
+            alert("Rating submitted successfully!");
+        } catch (error) {
+            console.error('Rating failed:', error);
+            alert(`Could not submit rating: ${error.message}`);
+        }
+    } else {
+         // Save rating locally
         const items = getSheetMusicLibrary();
         const item = items.find(i => i.id === currentSheetMusicId);
         if (item) {
@@ -418,30 +432,29 @@ async function submitRating() {
         }
         return;
     }
-    
-    try {
-        const result = await addRating(currentSheetMusicId, currentUserData.id, ratingValue);
-        if (result?.error) {
-            throw new Error(result.error);
-        }
-        const item = await fetchSheetWithDetails(currentSheetMusicId);
-        if (item) {
-            renderSheetMusicViewer(item);
-        }
-        if (status) {
-            status.innerText = 'Rating submitted successfully!';
-            status.style.color = '#28a745';
-        }
-        setTimeout(() => {
-            if (status) status.innerText = '';
-        }, 3000);
-    } catch (error) {
-        console.error('Rating failed:', error);
-        if (status) {
-            status.innerText = `Could not submit rating: ${error.message}`;
-            status.style.color = '#dc3545';
-        }
+}
+
+// ===== UPDATED SUBMIT RATING =====
+// ===== ADD RATING API CALL =====
+async function addRating(sheetId, userId, ratingValue) {
+    // This sends the rating to the backend
+    const response = await fetch(`${API_BASE_URL}/sheets/${sheetId}/ratings`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            user_id: userId,
+            rating_value: ratingValue
+        })
+    });
+    if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || `API error: ${response.status}`);
     }
+    const data = await response.json();
+    if (data?.error) {
+        throw new Error(data.error);
+    }
+    return data;
 }
 
 function initSupabaseClient() {

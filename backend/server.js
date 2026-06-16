@@ -347,54 +347,7 @@ const server = app.listen(PORT, () => {
 });
 
 // ===== COMMENTS ENDPOINTS =====
-app.get('/api/sheets/:sheetId/comments', async (req, res) => {
-    try {
-        const { sheetId } = req.params;
-        console.log('Fetching comments for sheet:', sheetId);
-        
-        // Check if it's a storage-only item
-        if (typeof sheetId === 'string' && sheetId.startsWith('storage-')) {
-            return res.json([]);
-        }
-        
-        const { data, error } = await supabase
-            .from('comments')
-            .select(`
-                id,
-                content,
-                created_at,
-                user_id,
-                user_stats:user_id (
-                    username,
-                    email
-                )
-            `)
-            .eq('sheet_id', sheetId)
-            .order('created_at', { ascending: false });
-
-        if (error) {
-            console.error('Error fetching comments:', error);
-            return res.status(400).json({ error: error.message });
-        }
-        
-        // Format the response
-        const formattedComments = data.map(comment => ({
-            id: comment.id,
-            content: comment.content,
-            created_at: comment.created_at,
-            user_id: comment.user_id,
-            username: comment.user_stats?.username || 'Unknown User',
-            email: comment.user_stats?.email || ''
-        }));
-        
-        console.log('Comments found:', formattedComments.length);
-        res.json(formattedComments);
-    } catch (error) {
-        console.error('Server error:', error);
-        res.status(500).json({ error: error.message });
-    }
-});
-
+// ===== COMMENTS ENDPOINTS =====
 app.post('/api/sheets/:sheetId/comments', async (req, res) => {
     try {
         const { sheetId } = req.params;
@@ -406,10 +359,7 @@ app.post('/api/sheets/:sheetId/comments', async (req, res) => {
             return res.status(400).json({ error: 'user_id and content are required' });
         }
         
-        if (typeof sheetId === 'string' && sheetId.startsWith('storage-')) {
-            return res.status(400).json({ error: 'Cannot comment on storage-only items' });
-        }
-
+        // Insert into Supabase
         const { data, error } = await supabaseAdmin
             .from('comments')
             .insert([{
@@ -426,6 +376,48 @@ app.post('/api/sheets/:sheetId/comments', async (req, res) => {
         }
         
         console.log('Comment added:', data);
+        res.json(data[0]);
+    } catch (error) {
+        console.error('Server error:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+// ===== RATINGS ENDPOINTS =====
+app.post('/api/sheets/:sheetId/ratings', async (req, res) => {
+    try {
+        const { sheetId } = req.params;
+        const { user_id, rating_value } = req.body;
+        
+        console.log('Adding rating to sheet:', sheetId, 'by user:', user_id, 'value:', rating_value);
+        
+        if (!user_id || !rating_value) {
+            return res.status(400).json({ error: 'user_id and rating_value are required' });
+        }
+        
+        if (rating_value < 1 || rating_value > 5) {
+            return res.status(400).json({ error: 'rating_value must be between 1 and 5' });
+        }
+        
+        // Upsert into Supabase (update if exists, insert if not)
+        const { data, error } = await supabaseAdmin
+            .from('ratings')
+            .upsert({
+                sheet_id: sheetId,
+                user_id: user_id,
+                rating_value: rating_value,
+                created_at: new Date()
+            }, { 
+                onConflict: 'sheet_id, user_id' 
+            })
+            .select();
+
+        if (error) {
+            console.error('Error adding rating:', error);
+            return res.status(400).json({ error: error.message });
+        }
+        
+        console.log('Rating added:', data);
         res.json(data[0]);
     } catch (error) {
         console.error('Server error:', error);
