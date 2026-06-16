@@ -222,16 +222,15 @@ app.post('/api/sheets', async (req, res) => {
                 file_url: file_url,
                 created_at: new Date()
             }])
-            .select();  // This ensures we get the inserted data back
+            .select();
 
         if (error) {
             console.error('Supabase error:', error);
             return res.status(400).json({ error: error.message });
         }
         
-        console.log('Sheet created:', data);
+        console.log('Sheet created, data:', data);
         
-        // Return the full sheet data
         if (data && data.length > 0) {
             const sheet = data[0];
             // Parse content to get metadata
@@ -242,7 +241,7 @@ app.post('/api/sheets', async (req, res) => {
                 metadata = { description: sheet.content };
             }
             
-            res.json({
+            const responseData = {
                 id: sheet.id,
                 user_id: sheet.user_id,
                 title: sheet.title,
@@ -253,8 +252,12 @@ app.post('/api/sheets', async (req, res) => {
                 file_url: sheet.file_url,
                 created_at: sheet.created_at,
                 uploadDate: sheet.created_at,
-                uploadedBy: sheet.user_id
-            });
+                uploadedBy: sheet.user_id,
+                content: sheet.content
+            };
+            
+            console.log('Sending response:', responseData);
+            res.json(responseData);
         } else {
             res.json(data[0]);
         }

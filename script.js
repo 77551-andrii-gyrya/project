@@ -290,7 +290,7 @@ async function uploadSheet(userId, title, content, fileUrl) {
             throw new Error(data.error);
         }
         
-        // Make sure we return the full data including the ID
+        // Return the full data including the ID
         return data;
     } catch (error) {
         console.error('Upload error:', error);
@@ -1524,15 +1524,29 @@ function markMessagesRead() {
 // ===== CATALOG FUNCTIONS =====
 async function fetchCatalogItems() {
     try {
+        console.log('Fetching catalog from backend...');
         const backendItems = await getSheets();
+        console.log('Backend items:', backendItems);
+        
         if (Array.isArray(backendItems) && backendItems.length > 0) {
-            return backendItems.map(normalizeSheetItem);
+            const normalized = backendItems.map(normalizeSheetItem);
+            console.log('Normalized items:', normalized);
+            return normalized;
         }
     } catch (error) {
         console.warn('Backend catalog load failed:', error);
     }
 
-    return getSheetMusicLibrary();
+    // Fallback to localStorage
+    const localItems = getSheetMusicLibrary();
+    if (localItems.length > 0) {
+        console.log('Using localStorage items:', localItems);
+        return localItems;
+    }
+    
+    // Return demo data
+    console.log('Using demo data');
+    return getDemoSheets();
 }
 
 async function fetchSheetWithDetails(sheetId) {
@@ -1885,10 +1899,6 @@ async function addSheetMusic() {
         const response = await uploadSheet(userId, title, metadata, fileUrl);
         console.log('Upload response:', response);
         
-        // Log the response to see what's returned
-        console.log('Response ID:', response?.id);
-        console.log('Response type:', typeof response?.id);
-        
         if (response?.error) {
             throw new Error(response.error);
         }
@@ -1906,18 +1916,21 @@ async function addSheetMusic() {
         // Refresh the catalog
         await renderCatalog();
         
-        // Show the uploaded sheet in the viewer
+        // If we have an ID, try to open the uploaded sheet
         if (response?.id) {
             console.log('Opening uploaded sheet with ID:', response.id);
-            await showSheetMusicViewer(response.id);
+            // Small delay to ensure catalog is rendered
+            setTimeout(() => {
+                showSheetMusicViewer(response.id);
+            }, 500);
+        } else {
+            console.log('No ID in response, showing catalog');
         }
         
     } catch (error) {
         console.error('Upload failed:', error);
         if (status) status.innerText = `Upload failed: ${error.message}`;
     }
-
-    
 }
 
 function toggleUploadSection() {
@@ -1940,9 +1953,44 @@ function toggleUploadSection() {
 
 // ===== SHEET MUSIC VIEWER FUNCTIONS =====
 async function showSheetMusicViewer(id) {
-    console.log('Showing sheet viewer for ID:', id);
+    console.log('Showing sheet viewer for ID:', id, 'Type:', typeof id);
     
-    let item = await fetchSheetWithDetails(id);
+    if (!id) {
+        alert("Invalid sheet ID.");
+        return;
+    }
+    
+    // First, try to find the sheet in the catalog data
+    let item = null;
+    
+    // Try to fetch from backend
+    try {
+        item = await fetchSheetWithDetails(id);
+        console.log('Fetched item:', item);
+    } catch (error) {
+        console.warn('Error fetching sheet:', error);
+    }
+    
+    if (!item) {
+        // Try to find in localStorage
+        const localItems = getSheetMusicLibrary();
+        item = localItems.find(s => s.id === id);
+        if (item) {
+            console.log('Found in localStorage:', item);
+            item.isLocalFallback = true;
+        }
+    }
+    
+    if (!item) {
+        // Try demo data
+        const demoItems = getDemoSheets();
+        item = demoItems.find(s => s.id === id);
+        if (item) {
+            console.log('Found in demo data:', item);
+            item.isLocalFallback = true;
+        }
+    }
+    
     if (!item) {
         alert("Sheet music not found. It may have been deleted or moved.");
         return;
