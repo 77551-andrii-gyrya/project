@@ -80,17 +80,29 @@ app.get('/health', (req, res) => {
 });
 
 // ===== USER STATS ENDPOINTS =====
-app.get('/api/users/:userId/stats', async (req, res) => {
+// User stats endpoints should use UUID
+app.post('/api/users/:userId/stats', async (req, res) => {
     try {
         const { userId } = req.params;
-        const { data, error } = await supabase
+        const { total_sheets, total_ratings, total_comments, isDev } = req.body;
+
+        const { data, error } = await supabaseAdmin
             .from('user_stats')
-            .select('*')
-            .eq('user_id', userId)
-            .maybeSingle();
+            .upsert(
+                {
+                    user_id: userId, // This should be a UUID
+                    total_sheets: total_sheets || 0,
+                    total_ratings: total_ratings || 0,
+                    total_comments: total_comments || 0,
+                    isDev: isDev || false,
+                    updated_at: new Date()
+                },
+                { onConflict: 'user_id' }
+            )
+            .select();
 
         if (error) throw error;
-        res.json(data || { user_id: userId, isDev: false });
+        res.json(data[0]);
     } catch (error) {
         res.status(400).json({ error: error.message });
     }
