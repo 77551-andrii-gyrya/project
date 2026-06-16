@@ -95,10 +95,10 @@ app.get('/api/users/:userId/stats', async (req, res) => {
       .from('user_stats')
       .select('*')
       .eq('user_id', userId)
-      .single();
+      .maybeSingle();
 
     if (error) throw error;
-    res.json(data);
+    res.json(data || { user_id: userId, isDev: false });
   } catch (error) {
     res.status(400).json({ error: error.message });
   }
@@ -107,7 +107,7 @@ app.get('/api/users/:userId/stats', async (req, res) => {
 app.post('/api/users/:userId/stats', async (req, res) => {
   try {
     const { userId } = req.params;
-    const { total_sheets, total_ratings, total_comments } = req.body;
+    const { total_sheets, total_ratings, total_comments, isDev } = req.body;
 
     const { data, error } = await supabaseAdmin
       .from('user_stats')
@@ -117,6 +117,7 @@ app.post('/api/users/:userId/stats', async (req, res) => {
           total_sheets: total_sheets || 0,
           total_ratings: total_ratings || 0,
           total_comments: total_comments || 0,
+          isDev: isDev || false,
           updated_at: new Date()
         },
         { onConflict: 'user_id' }
@@ -144,7 +145,6 @@ app.get('/api/sheets', async (req, res) => {
     if (dbError) throw dbError;
     const dbSheets = dbData || [];
 
-    // Enrich with metadata and attach signed URLs
     const dbSheetsWithUrls = await Promise.all(
       dbSheets.map(async (sheet) => {
         const enriched = enrichSheet(sheet);
@@ -155,7 +155,6 @@ app.get('/api/sheets', async (req, res) => {
       })
     );
 
-    // Also list any files that exist in storage but are NOT represented in the DB
     let storageExtra = [];
     try {
       const listPrefix = 'sheets';
@@ -186,7 +185,6 @@ app.get('/api/sheets', async (req, res) => {
             publicUrl = null;
           }
 
-          // Try to extract metadata from filename
           const nameWithoutExt = obj.name.replace(/\.[^/.]+$/, '');
           const parts = nameWithoutExt.split(' - ');
           
@@ -229,7 +227,6 @@ app.post('/api/sheets', async (req, res) => {
   try {
     const { user_id, title, content, file_url } = req.body;
 
-    // content should be a JSON string with composer, subtitle, genre, description
     const contentStr = typeof content === 'string' ? content : JSON.stringify(content || {});
 
     const { data, error } = await supabaseAdmin
