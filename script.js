@@ -807,7 +807,6 @@ async function submitLog() {
     }
 }
 
-
 async function submitReg() {
     console.log('Registration started');
     
