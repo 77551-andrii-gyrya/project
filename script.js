@@ -712,44 +712,12 @@ async function submitLog() {
         alert("Please enter username, email and password.");
         return;
     }
-    if (data?.user && !error) {
-        // Get user_stats from Supabase
-        try {
-            const { data: statsData } = await supabaseClient
-                .from('user_stats')
-                .select('isDev')
-                .eq('user_id', data.user.id)
-                .maybeSingle();
-            
-            if (statsData) {
-                savedUser.isDev = statsData.isDev || false;
-            } else {
-                // Create user_stats if missing
-                const { error: insertError } = await supabaseClient
-                    .from('user_stats')
-                    .insert([{
-                        user_id: data.user.id,
-                        email: data.user.email,
-                        username: username,
-                        isDev: false,
-                        total_sheets: 0,
-                        total_ratings: 0,
-                        total_comments: 0,
-                        updated_at: new Date().toISOString()
-                    }]);
-                
-                if (!insertError) {
-                    savedUser.isDev = false;
-                }
-            }
-            saveUserCredentials(savedUser);
-        } catch (statsError) {
-            console.warn('Error with user_stats:', statsError);
-        }
-    }
 
     try {
+        console.log('Attempting login for:', email);
         const { data, error } = await signIn(email, password);
+        console.log('Login response:', { data, error });
+        
         if (error) {
             alert(error.message || "Login failed. Please check your credentials.");
             return;
@@ -761,42 +729,53 @@ async function submitLog() {
             return;
         }
 
-        // Check if user_stats exists and get isDev
+        console.log('User logged in:', user.id);
+
+        // Get user_stats from backend API
         let isDev = false;
         try {
-            const { data: statsData } = await supabaseClient
-                .from('user_stats')
-                .select('isDev')
-                .eq('user_id', user.id)
-                .maybeSingle();
+            console.log('Fetching user stats from backend...');
+            const statsResponse = await fetch(`${API_BASE_URL}/users/${user.id}/stats`);
+            console.log('Stats response status:', statsResponse.status);
             
-            if (statsData) {
+            if (statsResponse.ok) {
+                const statsData = await statsResponse.json();
+                console.log('Stats data:', statsData);
                 isDev = statsData.isDev || false;
             } else {
-                // Create user_stats if it doesn't exist
-                const { error: insertError } = await supabaseClient
-                    .from('user_stats')
-                    .insert([{
+                // Try to create user_stats via backend
+                console.log('Creating user_stats via backend...');
+                const createResponse = await fetch(`${API_BASE_URL}/users/${user.id}/stats`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
                         user_id: user.id,
                         email: user.email,
                         username: username,
                         isDev: false,
                         total_sheets: 0,
                         total_ratings: 0,
-                        total_comments: 0,
-                        updated_at: new Date().toISOString()
-                    }]);
+                        total_comments: 0
+                    })
+                });
                 
-                if (insertError) {
-                    console.warn('Could not create user_stats:', insertError);
+                console.log('Create stats response:', createResponse.status);
+                if (createResponse.ok) {
+                    const statsData = await createResponse.json();
+                    console.log('Created stats:', statsData);
+                    isDev = statsData.isDev || false;
+                } else {
+                    console.warn('Could not create user_stats. Status:', createResponse.status);
                 }
             }
         } catch (statsError) {
-            console.warn('Error fetching user_stats:', statsError);
+            console.warn('Error with user_stats:', statsError);
         }
 
+        // Check if user exists in localStorage
         let savedUser = findUser(username);
         if (!savedUser) {
+            console.log('Creating new local user:', username);
             savedUser = {
                 id: user.id,
                 username: username,
@@ -812,6 +791,7 @@ async function submitLog() {
             };
             saveUserCredentials(savedUser);
         } else {
+            console.log('Updating existing local user:', username);
             savedUser.id = user.id;
             savedUser.email = email;
             savedUser.ip = await retrieveIP();
@@ -820,17 +800,22 @@ async function submitLog() {
             saveUserCredentials(savedUser);
         }
 
+        console.log('Login successful, user data:', savedUser);
         alert("Logged in successfully!");
         UserLoggedIn(savedUser);
+        
+        // Hide forms
         if (loginFormHTML) loginFormHTML.style.display = "none";
         if (registerFormHTML) registerFormHTML.style.display = "none";
         setLoginStatus("");
         
+        // Clear form fields
         document.getElementById("loginUsername").value = "";
         document.getElementById("email").value = "";
         document.getElementById("password").value = "";
         
     } catch (error) {
+        console.error('Login error:', error);
         alert(error.message || "Login failed.");
     }
 }
